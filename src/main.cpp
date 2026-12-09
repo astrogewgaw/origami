@@ -1,4 +1,34 @@
+#include <spdlog/spdlog.h>
+
 #include <CLI11.hpp>
+#include <filesystem>
+
+#include "config.hpp"
+#include "io/npy.hpp"
+#include "io/presto.hpp"
+#include "io/sigproc.hpp"
+#include "log.hpp"
+#include "periodogram.hpp"
+#include "pipeline.hpp"
+#include "timeseries.hpp"
+
+namespace fs = std::filesystem;
+
+namespace {
+  /* Load a single time series: PRESTO .inf, SIGPROC .tim, or raw .npy (tsamp required). */
+  og::TimeSeries load_timeseries(const std::string& fname, double tsamp) {
+    const std::string ext = fs::path(fname).extension().string();
+    if (ext == ".inf") return og::presto::load(fname);
+    if (ext == ".npy") {
+      if (!(tsamp > 0)) throw std::runtime_error("--tsamp is required for .npy input");
+      og::TimeSeries ts;
+      ts.data = og::npy::load(fname).as<float>();
+      ts.tsamp = tsamp;
+      return ts;
+    }
+    return og::sigproc::load_timeseries(fname);
+  }
+}  // namespace
 
 int main(int argc, char* argv[]) {
   CLI::App app{
@@ -7,8 +37,91 @@ int main(int argc, char* argv[]) {
       "██▀██ ██▄█▄ ██ ██ ▄▄ ██▀██ ██▀▄▀██ ██ \n"
       "▀███▀ ██ ██ ██ ▀███▀ ██▀██ ██   ██ ██ \n"
       "\n"
+      "A fast FFA search pipeline for slow pulsars.\n"
       "\e[1mCode: \e[4mhttps://github.com/astrogewgaw/origami.\e[m"};
   argv = app.ensure_utf8(argv);
+  app.require_subcommand(1);
+
+  std::string level = "info", logfile;
+  app.add_option("--log-level", level, "Logging level")
+      ->check(CLI::IsMember({"trace", "debug", "info", "warning", "error"}))
+      ->capture_default_str();
+  app.add_option("--logfile", logfile, "Also write the log to this file");
+
+  // origami search
+  auto* search = app.add_subcommand("search", "Run the end-to-end search pipeline");
+  std::string cfgfile, outdir = ".";
+  int threads = 0;
+  std::vector<std::string> files;
+  search->add_option("-c,--config", cfgfile, "Pipeline configuration file (TOML)")
+      ->required()
+      ->check(CLI::ExistingFile);
+  search->add_option("-o,--outdir", outdir, "Output directory")->capture_default_str();
+  search->add_option("-j,--threads", threads, "Number of threads (default: config 'processes')");
+  search->add_option("files", files, "Input files: PRESTO .inf, SIGPROC .tim, or one .fil")
+      ->required()
+      ->check(CLI::ExistingFile);
+
+  // origami periodogram
+  auto* pgram = app.add_subcommand("periodogram", "Compute the FFA periodogram of one time series");
+  std::string input, pgout = ".";
+  double tsamp = 0.0;
+  og::SearchParams sp;
+  bool dered = false;
+  og::DereddeningConfig dcfg;
+  int pthreads = 1;
+  pgram->add_option("input", input, "Input: PRESTO .inf, SIGPROC .tim, or .npy (float32)")
+      ->required()
+      ->check(CLI::ExistingFile);
+  pgram->add_option("--tsamp", tsamp, "Sampling time in seconds (.npy input only)");
+  pgram->add_option("--period-min", sp.period_min, "Minimum period (s)")->capture_default_str();
+  pgram->add_option("--period-max", sp.period_max, "Maximum period (s)")->capture_default_str();
+  pgram->add_option("--bins-min", sp.bins_min, "Minimum number of phase bins")
+      ->capture_default_str();
+  pgram->add_option("--bins-max", sp.bins_max, "Maximum number of phase bins")
+      ->capture_default_str();
+  pgram->add_option("--ducy-max", sp.ducy_max, "Maximum duty cycle")->capture_default_str();
+  pgram->add_option("--wtsp", sp.wtsp, "Width trial spacing factor")->capture_default_str();
+  pgram->add_flag("--deredden", dered, "Subtract a running median before normalising");
+  pgram->add_option("--rmed-width", dcfg.rmed_width, "Running median width (s)")
+      ->capture_default_str();
+  pgram->add_option("--rmed-minpts", dcfg.rmed_minpts, "Running median minimum points")
+      ->capture_default_str();
+  pgram->add_option("-o,--outdir", pgout, "Output directory for periods/foldbins/snrs/widths.npy")
+      ->capture_default_str();
+  pgram->add_option("-j,--threads", pthreads, "Number of threads")->capture_default_str();
+
   CLI11_PARSE(app, argc, argv);
+  og::log::setup(level == "warning" ? "warn" : level, logfile);
+
+  try {
+    if (*search) {
+      og::Config cfg = og::load_config(cfgfile);
+      const int n = threads > 0 ? threads : static_cast<int>(cfg.processes);
+      og::Pipeline pipeline(std::move(cfg), n);
+      pipeline.process(files, outdir);
+      spdlog::info("CALCULATIONS CORRECT");
+    } else if (*pgram) {
+      og::TimeSeries ts = load_timeseries(input, tsamp);
+      if (dered) og::deredden(ts.data, ts.tsamp, dcfg.rmed_width, dcfg.rmed_minpts);
+      og::normalise(ts.data);
+      og::Periodogram pg;
+      {
+        og::log::Timer t("periodogram");
+        pg = og::periodogram(ts.data, ts.tsamp, sp, pthreads);
+      }
+      fs::create_directories(pgout);
+      const fs::path d(pgout);
+      std::vector<std::uint64_t> widths(pg.widths.begin(), pg.widths.end());
+      og::npy::save((d / "periods.npy").string(), pg.periods.data(), {pg.size()});
+      og::npy::save((d / "foldbins.npy").string(), pg.foldbins.data(), {pg.size()});
+      og::npy::save((d / "snrs.npy").string(), pg.snrs.data(), {pg.size(), pg.widths.size()});
+      og::npy::save((d / "widths.npy").string(), widths.data(), {widths.size()});
+      spdlog::info("Periodogram with {} trial periods written to {}", pg.size(), pgout);
+    }
+  } catch (const std::exception& err) {
+    spdlog::critical("{}", err.what());
+    return 1;
+  }
   return 0;
 }
