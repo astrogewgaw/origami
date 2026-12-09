@@ -3,14 +3,106 @@ project(
   origami
   VERSION 1.0
   LANGUAGES CXX
+  DESCRIPTION "A fast FFA search pipeline for slow pulsars"
 )
-add_executable(
-  ${PROJECT_NAME} "${CMAKE_CURRENT_SOURCE_DIR}/hdr/CLI11.hpp"
-                  "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(ConfigSafeGuards)
+include(Colors)
+include(Misc)
+include(LTO)
+include(CPM)
+
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+  set(ORIGAMI_IS_TOP_LEVEL ON)
+else()
+  set(ORIGAMI_IS_TOP_LEVEL OFF)
+endif()
+
+option(ORIGAMI_NATIVE "Compile with -march=native" ON)
+option(ORIGAMI_BUILD_TESTS "Build the test suite" ${ORIGAMI_IS_TOP_LEVEL})
+option(ORIGAMI_BUILD_BENCH "Build the kernel benchmark executable" ${ORIGAMI_IS_TOP_LEVEL})
+option(ENABLE_LTO "Enable link-time optimisation" OFF)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(OpenMP REQUIRED COMPONENTS CXX)
+
+# ---------------------------------------------------------------------------
+# Dependencies
+# ---------------------------------------------------------------------------
+CPMAddPackage(
+  NAME dmt
+  GITHUB_REPOSITORY pravirkr/dmt
+  GIT_TAG v0.9.0
+  VERSION 0.9.0
+  OPTIONS "DMT_GPU OFF"
+          "DMT_BUILD_TESTING OFF"
+          "DMT_BUILD_PYTHON OFF"
+          "DMT_BUILD_BENCHMARKS OFF"
+          "DMT_ENABLE_NATIVE_ARCH ${ORIGAMI_NATIVE}"
 )
-set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD 20)
+CPMAddPackage(
+  NAME nlohmann_json
+  GITHUB_REPOSITORY nlohmann/json
+  VERSION 3.12.0
+  OPTIONS "JSON_BuildTests OFF" "JSON_Install OFF"
+)
+CPMAddPackage(
+  NAME spdlog
+  GITHUB_REPOSITORY gabime/spdlog
+  VERSION 1.17.0
+  OPTIONS "SPDLOG_USE_STD_FORMAT ON" "SPDLOG_INSTALL OFF"
+)
+CPMAddPackage(
+  NAME tomlplusplus
+  GITHUB_REPOSITORY marzer/tomlplusplus
+  VERSION 3.5.1
+)
+
+# ---------------------------------------------------------------------------
+# Core library: everything under src/ except the CLI entry point
+# ---------------------------------------------------------------------------
+file(GLOB_RECURSE ORIGAMI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+list(REMOVE_ITEM ORIGAMI_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
+
+add_library(liborigami STATIC ${ORIGAMI_SOURCES})
+add_library(origami::origami ALIAS liborigami)
+set_target_properties(liborigami PROPERTIES OUTPUT_NAME origami)
 target_include_directories(
-  ${PROJECT_NAME} PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/hdr>
-                         $<INSTALL_INTERFACE:hdr/${PROJECT_NAME}-${PROJECT_VERSION}>
+  liborigami PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/hdr>
+                    $<INSTALL_INTERFACE:include/${PROJECT_NAME}-${PROJECT_VERSION}>
 )
-target_link_libraries(${PROJECT_NAME})
+target_link_libraries(
+  liborigami
+  PUBLIC OpenMP::OpenMP_CXX spdlog::spdlog
+  PRIVATE dmt::dmt nlohmann_json::nlohmann_json tomlplusplus::tomlplusplus
+)
+target_compile_options(liborigami PRIVATE -Wall -Wextra)
+if(ORIGAMI_NATIVE)
+  target_compile_options(liborigami PUBLIC $<$<NOT:$<CONFIG:Debug>>:-march=native>)
+endif()
+
+# ---------------------------------------------------------------------------
+# Executable
+# ---------------------------------------------------------------------------
+add_executable(origami src/main.cpp)
+target_link_libraries(origami PRIVATE liborigami)
+target_compile_options(origami PRIVATE -Wall -Wextra)
+
+find_lto(CXX)
+target_enable_lto(liborigami optimized)
+target_enable_lto(origami optimized)
+
+install(TARGETS origami RUNTIME DESTINATION bin)
+
+if(ORIGAMI_BUILD_BENCH AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bench/CMakeLists.txt")
+  add_subdirectory(bench)
+endif()
+
+if(ORIGAMI_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
+  enable_testing()
+  add_subdirectory(tests)
+endif()
