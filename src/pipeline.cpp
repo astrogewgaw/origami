@@ -21,6 +21,7 @@
 #include "io/presto.hpp"
 #include "io/sigproc.hpp"
 #include "log.hpp"
+#include "parallel.hpp"
 #include "periodogram.hpp"
 
 namespace fs = std::filesystem;
@@ -176,11 +177,14 @@ namespace og {
       const auto split = split_threads(nthreads, selected.size());
       const int outer = split.first, inner = split.second;
       const auto n = static_cast<std::ptrdiff_t>(selected.size());
+      ExceptionCollector errors;
 #pragma omp parallel for num_threads(outer) schedule(dynamic)
-      for (std::ptrdiff_t i = 0; i < n; ++i) {
-        TimeSeries ts = load_one(selected[i]);
-        fn(static_cast<std::size_t>(i), ts.data, ts.tsamp, inner);
-      }
+      for (std::ptrdiff_t i = 0; i < n; ++i)
+        errors.run([&] {
+          TimeSeries ts = load_one(selected[i]);
+          fn(static_cast<std::size_t>(i), ts.data, ts.tsamp, inner);
+        });
+      errors.rethrow();
     }
 
     std::vector<TimeSeries> load(const std::vector<double>& dms, int) override {
@@ -272,9 +276,13 @@ namespace og {
         const auto split = split_threads(nthreads, rows.size());
         const int outer = split.first, inner = split.second;
         const auto n = static_cast<std::ptrdiff_t>(rows.size());
+        ExceptionCollector errors;
 #pragma omp parallel for num_threads(outer) schedule(dynamic)
         for (std::ptrdiff_t i = 0; i < n; ++i)
-          fn(base + i, std::span<float>(blk.row(rows[i]), blk.nsamp), blk.tsamp, inner);
+          errors.run([&] {
+            fn(base + i, std::span<float>(blk.row(rows[i]), blk.nsamp), blk.tsamp, inner);
+          });
+        errors.rethrow();
       }
     }
 
@@ -431,12 +439,15 @@ namespace og {
     }
     std::vector<TimeSeries> series = source_->load(dms, nthreads_);
     const auto nser = static_cast<std::ptrdiff_t>(series.size());
+    ExceptionCollector errors;
 #pragma omp parallel for num_threads(nthreads_) schedule(dynamic)
-    for (std::ptrdiff_t i = 0; i < nser; ++i) {
-      deredden(series[i].data, series[i].tsamp, config_.dereddening.rmed_width,
-               config_.dereddening.rmed_minpts);
-      normalise(series[i].data);
-    }
+    for (std::ptrdiff_t i = 0; i < nser; ++i)
+      errors.run([&] {
+        deredden(series[i].data, series[i].tsamp, config_.dereddening.rmed_width,
+                 config_.dereddening.rmed_minpts);
+        normalise(series[i].data);
+      });
+    errors.rethrow();
 
     std::vector<std::optional<Candidate>> built(order.size());
     const auto ncand = static_cast<std::ptrdiff_t>(order.size());
@@ -481,12 +492,15 @@ namespace og {
     if (!candidates_.empty())
       output::write_candidates_csv((dir / "candidates.csv").string(), candidates_);
     const auto n = static_cast<std::ptrdiff_t>(candidates_.size());
+    ExceptionCollector errors;
 #pragma omp parallel for num_threads(nthreads_)
-    for (std::ptrdiff_t i = 0; i < n; ++i) {
-      char name[64];
-      std::snprintf(name, sizeof(name), "candidate_%04td.json", i);
-      output::write_candidate_json((dir / name).string(), candidates_[i]);
-    }
+    for (std::ptrdiff_t i = 0; i < n; ++i)
+      errors.run([&] {
+        char name[64];
+        std::snprintf(name, sizeof(name), "candidate_%04td.json", i);
+        output::write_candidate_json((dir / name).string(), candidates_[i]);
+      });
+    errors.rethrow();
     spdlog::info("Data products written to {}", outdir);
   }
 

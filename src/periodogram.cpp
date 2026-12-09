@@ -10,6 +10,7 @@
 #include "blocks.hpp"
 #include "downsample.hpp"
 #include "ffa.hpp"
+#include "parallel.hpp"
 #include "snratio.hpp"
 
 namespace og {
@@ -130,22 +131,26 @@ namespace og {
       const double dsvar = downsampled_variance(size, lvl.f);
       const auto ntrials = static_cast<std::ptrdiff_t>(lvl.trials.size());
 
+      ExceptionCollector errors;
 #pragma omp parallel for num_threads(nthreads) schedule(dynamic) if (nthreads > 1)
-      for (std::ptrdiff_t it = 0; it < ntrials; ++it) {
-        const Trial& tr = lvl.trials[it];
-        Workspace& ws = tls_workspace;
-        ws.reserve(tr.rows * tr.bins, snratio_scratch_size(tr.bins, widths));
+      for (std::ptrdiff_t it = 0; it < ntrials; ++it)
+        errors.run([&] {
+          const Trial& tr = lvl.trials[it];
+          Workspace& ws = tls_workspace;
+          ws.reserve(tr.rows * tr.bins, snratio_scratch_size(tr.bins, widths));
 
-        const auto stdnoise = static_cast<float>(std::sqrt(tr.rows * dsvar));
-        ffa_transform(input, tr.rows, tr.bins, ws.ffabuf.data(), ws.ffaout.data());
-        snrblock(pg.snrs.data() + tr.offset * nw,
-                 ConstBlock(ws.ffaout.data(), tr.rows_eval, tr.bins), widths, stdnoise,
-                 ws.scratch.data());
-        for (std::size_t s = 0; s < tr.rows_eval; ++s) {
-          pg.periods[tr.offset + s] = lvl.tau * tr.bins * tr.bins / (tr.bins - s / (tr.rows - 1.0));
-          pg.foldbins[tr.offset + s] = static_cast<std::uint32_t>(tr.bins);
-        }
-      }
+          const auto stdnoise = static_cast<float>(std::sqrt(tr.rows * dsvar));
+          ffa_transform(input, tr.rows, tr.bins, ws.ffabuf.data(), ws.ffaout.data());
+          snrblock(pg.snrs.data() + tr.offset * nw,
+                   ConstBlock(ws.ffaout.data(), tr.rows_eval, tr.bins), widths, stdnoise,
+                   ws.scratch.data());
+          for (std::size_t s = 0; s < tr.rows_eval; ++s) {
+            pg.periods[tr.offset + s]
+                = lvl.tau * tr.bins * tr.bins / (tr.bins - s / (tr.rows - 1.0));
+            pg.foldbins[tr.offset + s] = static_cast<std::uint32_t>(tr.bins);
+          }
+        });
+      errors.rethrow();
     }
     return pg;
   }

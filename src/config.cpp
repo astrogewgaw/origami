@@ -202,7 +202,12 @@ namespace og {
     }
     if (const auto* t = subtable(root, "dedispersion", false, "")) {
       check_keys(*t, "dedispersion", {"tscrunch", "max_snr_loss", "max_memory_gb"});
-      get(*t, "tscrunch", c.dedispersion.tscrunch);
+      // tscrunch = 0 means: the largest factor allowed by the search ranges
+      if (const auto* node = t->get("tscrunch")) {
+        const auto v = node->value<std::int64_t>();
+        if (!v || *v < 0) fail("tscrunch must be a non-negative integer");
+        c.dedispersion.tscrunch = static_cast<std::size_t>(*v);
+      }
       get(*t, "max_snr_loss", c.dedispersion.max_snr_loss);
       get(*t, "max_memory_gb", c.dedispersion.max_memory_gb);
     }
