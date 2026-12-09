@@ -81,6 +81,22 @@ target_link_libraries(
   PRIVATE dmt::dmt nlohmann_json::nlohmann_json tomlplusplus::tomlplusplus
 )
 target_compile_options(liborigami PRIVATE -Wall -Wextra)
+
+# riptide's "safe fast-math" flags, which let the compiler vectorise float reductions without
+# -freciprocal-math (which makes buffer size calculations inconsistent). They are applied to the
+# numerical kernels only: -ffinite-math-only would break isfinite() checks elsewhere.
+set(ORIGAMI_KERNEL_FLAGS
+    -fassociative-math
+    -fno-math-errno
+    -ffinite-math-only
+    -fno-rounding-math
+    -fno-signed-zeros
+    -fno-trapping-math
+)
+set_source_files_properties(
+  src/kernels.cpp src/ffa.cpp src/snratio.cpp src/downsample.cpp src/periodogram.cpp
+  PROPERTIES COMPILE_OPTIONS "${ORIGAMI_KERNEL_FLAGS}"
+)
 if(ORIGAMI_NATIVE)
   target_compile_options(liborigami PUBLIC $<$<NOT:$<CONFIG:Debug>>:-march=native>)
 endif()
