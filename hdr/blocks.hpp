@@ -1,10 +1,12 @@
-#ifndef BLOCKS_HPP
-#define BLOCKS_HPP
+#ifndef ORIGAMI_BLOCKS_HPP
+#define ORIGAMI_BLOCKS_HPP
 
 #include <cstddef>
 #include <type_traits>
 
 namespace og {
+
+  /* Wraps a pointer to a contiguous, row-major two-dimensional array. */
   template <typename T> class BlockTemplate {
   public:
     T* const data;
@@ -12,7 +14,8 @@ namespace og {
     const std::size_t cols;
 
   public:
-    BlockTemplate(T* data, size_t rows, size_t cols) : data(data), rows(rows), cols(cols) {}
+    BlockTemplate(T* data, std::size_t rows, std::size_t cols)
+        : data(data), rows(rows), cols(cols) {}
     std::size_t nhead() const { return rows >> 1; }
     T* torow(std::size_t irow) const { return data + irow * cols; }
     BlockTemplate head() const { return BlockTemplate(data, nhead(), cols); }
@@ -27,6 +30,7 @@ namespace og {
 
   typedef BlockTemplate<float> Block;
   typedef BlockTemplate<const float> ConstBlock;
+
 }  // namespace og
 
 #endif
