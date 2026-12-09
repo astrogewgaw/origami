@@ -9,42 +9,47 @@
 namespace og {
 
   namespace {
-    /* numpy.percentile with linear interpolation, on a sorted array. */
-    double percentile_sorted(const std::vector<double>& v, double q) {
-      const double pos = q / 100.0 * (v.size() - 1.0);
-      const auto lo = static_cast<std::size_t>(std::floor(pos));
-      const std::size_t hi = std::min(lo + 1, v.size() - 1);
-      const double t = pos - lo;
-      return v[lo] + t * (v[hi] - v[lo]);
+    /*
+     * numpy.percentile with linear interpolation. Partially reorders v: the percentiles are
+     * found with nth_element, in increasing order of q, each on the part of v above the last.
+     */
+    void percentiles(std::vector<double>& v, std::initializer_list<double> qs, double* out) {
+      auto first = v.begin();
+      for (const double q : qs) {
+        const double pos = q / 100.0 * (v.size() - 1.0);
+        const auto lo = static_cast<std::size_t>(std::floor(pos));
+        const double t = pos - lo;
+        auto it = v.begin() + lo;
+        std::nth_element(first, it, v.end());
+        double val = *it;
+        if (t > 0 && lo + 1 < v.size()) val += t * (*std::min_element(it + 1, v.end()) - *it);
+        *out++ = val;
+        first = it;
+      }
     }
 
-    struct SegmentStats {
-      std::vector<double> fc, smed, sstd;
+    /* Segmentation of the periodogram in segments spanning segwidth / T in frequency. */
+    struct Segments {
+      std::size_t m = 0;       // number of segments
+      std::size_t p = 0;       // points per segment
+      std::vector<double> fc;  // median frequency of each segment
     };
 
-    /* Statistics of consecutive periodogram segments spanning segwidth / T in frequency. */
-    SegmentStats segment_stats(const std::vector<double>& f, const std::vector<double>& s, double T,
-                               double segwidth) {
+    Segments make_segments(const std::vector<double>& f, double T, double segwidth) {
+      Segments seg;
       const double w = segwidth / T;
-      const auto m = static_cast<std::size_t>(std::ceil(std::abs(f.back() - f.front()) / w));
-      SegmentStats st;
-      if (m == 0) return st;
-      const std::size_t p = f.size() / m;
-      if (p == 0) return st;
-      std::vector<double> fseg(p), sseg(p);
-      for (std::size_t iseg = 0; iseg < m; ++iseg) {
-        std::copy_n(f.begin() + iseg * p, p, fseg.begin());
-        std::copy_n(s.begin() + iseg * p, p, sseg.begin());
-        std::sort(fseg.begin(), fseg.end());
-        std::sort(sseg.begin(), sseg.end());
-        const double s25 = percentile_sorted(sseg, 25.0);
-        const double s50 = percentile_sorted(sseg, 50.0);
-        const double s75 = percentile_sorted(sseg, 75.0);
-        st.fc.push_back(percentile_sorted(fseg, 50.0));
-        st.smed.push_back(s50);
-        st.sstd.push_back((s75 - s25) / 1.349);
+      seg.m = static_cast<std::size_t>(std::ceil(std::abs(f.back() - f.front()) / w));
+      if (seg.m == 0) return seg;
+      seg.p = f.size() / seg.m;
+      if (seg.p == 0) return seg;
+      std::vector<double> buf(seg.p);
+      for (std::size_t iseg = 0; iseg < seg.m; ++iseg) {
+        std::copy_n(f.begin() + iseg * seg.p, seg.p, buf.begin());
+        double med;
+        percentiles(buf, {50.0}, &med);
+        seg.fc.push_back(med);
       }
-      return st;
+      return seg;
     }
 
     /*
@@ -112,17 +117,20 @@ namespace og {
 
     /* Indices of the peak centres for a single width trial. */
     std::vector<std::size_t> find_peaks_single(const std::vector<double>& f,
-                                               const std::vector<double>& s, double T,
-                                               const PeakParams& p) {
-      const SegmentStats st = segment_stats(f, s, T, p.segwidth);
+                                               const std::vector<double>& logf,
+                                               const std::vector<double>& s, const Segments& seg,
+                                               double T, const PeakParams& p) {
       std::vector<double> poly;
-      if (st.fc.size() >= p.minseg) {
-        std::vector<double> logf(st.fc.size()), sc(st.fc.size());
-        for (std::size_t i = 0; i < st.fc.size(); ++i) {
-          logf[i] = std::log(st.fc[i]);
-          sc[i] = st.smed[i] + p.nstd * st.sstd[i];
+      if (seg.p > 0 && seg.fc.size() >= p.minseg) {
+        std::vector<double> logfc(seg.m), sc(seg.m), buf(seg.p);
+        for (std::size_t i = 0; i < seg.m; ++i) {
+          std::copy_n(s.begin() + i * seg.p, seg.p, buf.begin());
+          double q[3];
+          percentiles(buf, {25.0, 50.0, 75.0}, q);
+          logfc[i] = std::log(seg.fc[i]);
+          sc[i] = q[1] + p.nstd * (q[2] - q[0]) / 1.349;
         }
-        poly = polyfit(logf, sc, static_cast<std::size_t>(p.polydeg));
+        poly = polyfit(logfc, sc, static_cast<std::size_t>(p.polydeg));
       } else {
         poly = {p.smin};
       }
@@ -130,7 +138,7 @@ namespace og {
       std::vector<std::size_t> indices;
       std::vector<double> fsel;
       for (std::size_t i = 0; i < f.size(); ++i) {
-        if (s[i] > polyval(poly, std::log(f[i])) && s[i] > p.smin) {
+        if (s[i] > p.smin && s[i] > polyval(poly, logf[i])) {
           indices.push_back(i);
           fsel.push_back(f[i]);
         }
@@ -151,12 +159,17 @@ namespace og {
     std::vector<Peak> peaks;
     const std::size_t np = pgram.size();
     if (np == 0) return peaks;
-    std::vector<double> f(np), s(np);
-    for (std::size_t i = 0; i < np; ++i) f[i] = 1.0 / pgram.periods[i];
+    std::vector<double> f(np), logf(np), s(np);
+    for (std::size_t i = 0; i < np; ++i) {
+      f[i] = 1.0 / pgram.periods[i];
+      logf[i] = std::log(f[i]);
+    }
+    // Segments and their median frequencies do not depend on the width trial
+    const Segments seg = make_segments(f, pgram.tobs, params.segwidth);
 
     for (std::size_t iw = 0; iw < pgram.widths.size(); ++iw) {
       for (std::size_t i = 0; i < np; ++i) s[i] = pgram.snr(i, iw);
-      for (const std::size_t ip : find_peaks_single(f, s, pgram.tobs, params)) {
+      for (const std::size_t ip : find_peaks_single(f, logf, s, seg, pgram.tobs, params)) {
         Peak pk;
         pk.freq = f[ip];
         pk.period = 1.0 / f[ip];
