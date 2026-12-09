@@ -1,0 +1,30 @@
+#include "log.hpp"
+
+#include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/stdout_color_sinks.h>
+
+#include <memory>
+#include <vector>
+
+namespace og::log {
+
+  void setup(const std::string& level, const std::string& logfile) {
+    std::vector<spdlog::sink_ptr> sinks;
+    sinks.push_back(std::make_shared<spdlog::sinks::stderr_color_sink_mt>());
+    if (!logfile.empty())
+      sinks.push_back(std::make_shared<spdlog::sinks::basic_file_sink_mt>(logfile, true));
+    auto logger = std::make_shared<spdlog::logger>("origami", sinks.begin(), sinks.end());
+    logger->set_pattern("%Y-%m-%d %H:%M:%S.%e %^%-7l%$ %v");
+    logger->set_level(spdlog::level::from_str(level));
+    spdlog::set_default_logger(logger);
+  }
+
+  Timer::Timer(std::string name) : name(std::move(name)), start(std::chrono::steady_clock::now()) {}
+
+  double Timer::elapsed() const {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  }
+
+  Timer::~Timer() { spdlog::debug("{} took {:.3f} s", name, elapsed()); }
+
+}  // namespace og::log
