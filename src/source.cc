@@ -1,18 +1,23 @@
-#include "origami/source.h"
+// Copyright (c) 2026 - 2027 Ujjwal Panda
+// SPDX-License-Identifier: MIT
 
-#include <priwo/presto/inf.h>
-#include <priwo/sigproc/hdr.h>
-#include <spdlog/spdlog.h>
+#include "origami/source.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <limits>
 #include <map>
+#include <memory>
 #include <numbers>
+#include <span>
 #include <stdexcept>
+#include <string>
 #include <utility>
+#include <vector>
 
+#include "origami/config.h"
 #include "origami/coords.h"
 #include "origami/dedisp.h"
 #include "origami/dmselect.h"
@@ -20,6 +25,10 @@
 #include "origami/io/sigproc.h"
 #include "origami/logging.h"
 #include "origami/parallel.h"
+#include "origami/timeseries.h"
+#include "priwo/presto/inf.h"
+#include "priwo/sigproc/hdr.h"
+#include "spdlog/spdlog.h"
 
 namespace origami {
 
@@ -36,12 +45,15 @@ double Median(std::vector<double> v) {
 // Galactic DM |sin b| cap on the maximum DM, if configured.
 double ApplyDmSinbCap(double dm_end, const Config& config, const Metadata& md) {
   if (!config.dmselect.dmsinb_max) return dm_end;
-  if (!md.has_coords) throw std::runtime_error("dmsinb_max requires sky coordinates");
+  if (!md.has_coords) {
+    throw std::runtime_error("dmsinb_max requires sky coordinates");
+  }
   const double gb = GalacticLatitude(md.ra_deg, md.dec_deg);
-  const double cap
-      = *config.dmselect.dmsinb_max / std::abs(std::sin(gb * std::numbers::pi / 180.0));
+  const double cap = *config.dmselect.dmsinb_max /
+                     std::abs(std::sin(gb * std::numbers::pi / 180.0));
   spdlog::info(
-      "Applying DM|sin b| cap of {:.4f}: at b = {:.2f} deg this means a max DM of {:.4f}",
+      "Applying DM|sin b| cap of {:.4f}: at b = {:.2f} deg this means a max DM "
+      "of {:.4f}",
       *config.dmselect.dmsinb_max, gb, cap);
   return std::min(dm_end, cap);
 }
@@ -53,7 +65,8 @@ struct ThreadSplit {
 };
 
 ThreadSplit SplitThreads(int nthreads, size_t nitems) {
-  const int outer = static_cast<int>(std::max<size_t>(1, std::min<size_t>(nthreads, nitems)));
+  const int outer =
+      static_cast<int>(std::max<size_t>(1, std::min<size_t>(nthreads, nitems)));
   return {outer, std::max(1, nthreads / outer)};
 }
 
@@ -80,28 +93,33 @@ class FilesSource : public Source {
 
     for (const auto& md : metas_) {
       if (md.ra_deg != metas_[0].ra_deg || md.dec_deg != metas_[0].dec_deg) {
-        throw std::runtime_error("coordinates are NOT identical across all time series");
+        throw std::runtime_error(
+            "coordinates are NOT identical across all time series");
       }
     }
-    const auto [lowest, highest]
-        = std::minmax_element(metas_.begin(), metas_.end(),
-                              [](const Metadata& a, const Metadata& b) { return a.dm < b.dm; });
+    const auto [lowest, highest] = std::minmax_element(
+        metas_.begin(), metas_.end(),
+        [](const Metadata& a, const Metadata& b) { return a.dm < b.dm; });
     const double dm_start = config.dmselect.min.value_or(lowest->dm);
-    const double dm_end
-        = ApplyDmSinbCap(config.dmselect.max.value_or(highest->dm), config, metas_[0]);
-    spdlog::info("Selecting DM trials in the range {:.4f} to {:.4f}", dm_start, dm_end);
+    const double dm_end = ApplyDmSinbCap(
+        config.dmselect.max.value_or(highest->dm), config, metas_[0]);
+    spdlog::info("Selecting DM trials in the range {:.4f} to {:.4f}", dm_start,
+                 dm_end);
 
     SetBand(config);
     std::vector<double> tobs;
     for (size_t i = 0; i < metas_.size(); ++i) {
-      // Later files with the same DM override earlier ones, as a Python dict would
+      // Later files with the same DM override earlier ones, as a Python dict
+      // would
       by_dm_[metas_[i].dm] = i;
       tobs.push_back(metas_[i].tobs);
     }
     tobs_median_ = Median(tobs);
     std::vector<double> all_dms;
+    all_dms.reserve(by_dm_.size());
     for (const auto& [dm, i] : by_dm_) all_dms.push_back(dm);
-    dms_ = SelectDms(all_dms, dm_start, dm_end, fmin_, fmax_, nchans_, config.MinPulseWidth());
+    dms_ = SelectDms(all_dms, dm_start, dm_end, fmin_, fmax_, nchans_,
+                     config.MinPulseWidth());
     spdlog::info("Selected {} DM trials for processing", dms_.size());
   }
 
@@ -120,20 +138,24 @@ class FilesSource : public Source {
     });
   }
 
-  std::vector<TimeSeries> Load(const std::vector<double>& dms, int /*nthreads*/) override {
+  std::vector<TimeSeries> Load(const std::vector<double>& dms,
+                               int /*nthreads*/) override {
     std::vector<TimeSeries> out;
+    out.reserve(dms.size());
     for (const double dm : dms) out.push_back(LoadOne(dm));
     return out;
   }
 
  private:
-  // Sets the band parameters: inferred from the files if possible, else from the config.
+  // Sets the band parameters: inferred from the files if possible, else from
+  // the config.
   void SetBand(const Config& config) {
     const Metadata& first = metas_[0];
-    const bool inferred = std::all_of(metas_.begin(), metas_.end(), [&](const Metadata& m) {
-      return m.has_band && m.fmin == first.fmin && m.fmax == first.fmax
-             && m.nchans == first.nchans;
-    });
+    const bool inferred =
+        std::all_of(metas_.begin(), metas_.end(), [&](const Metadata& m) {
+          return m.has_band && m.fmin == first.fmin && m.fmax == first.fmax &&
+                 m.nchans == first.nchans;
+        });
     if (inferred) {
       fmin_ = first.fmin;
       fmax_ = first.fmax;
@@ -175,42 +197,52 @@ class FilterbankSource : public Source {
  public:
   FilterbankSource(const std::string& fname, const Config& config)
       : reader_(fname), meta_(reader_.metadata()) {
-    if (!meta_.has_band) throw std::runtime_error(fname + ": missing fch1/foff in the header");
+    if (!meta_.has_band) {
+      throw std::runtime_error(fname + ": missing fch1/foff in the header");
+    }
 
-    // Largest integer time scrunch compatible with the requested phase resolutions
+    // Largest integer time scrunch compatible with the requested phase
+    // resolutions
     double tres = std::numeric_limits<double>::max();
     for (const auto& r : config.ranges) {
-      tres = std::min(tres, r.ffa_search.period_min
-                                / std::max(r.ffa_search.bins_min, r.candidates.bins));
+      tres = std::min(tres,
+                      r.ffa_search.period_min /
+                          std::max(r.ffa_search.bins_min, r.candidates.bins));
     }
     tscrunch_ = config.dedispersion.tscrunch;
     if (tscrunch_ == 0) {
-      tscrunch_ = std::max<size_t>(1, static_cast<size_t>(tres / reader_.tsamp()));
+      tscrunch_ =
+          std::max<size_t>(1, static_cast<size_t>(tres / reader_.tsamp()));
     }
     tsamp_ = reader_.tsamp() * tscrunch_;
     spdlog::info(
-        "Filterbank: {} channels, {:.3f} to {:.3f} MHz, {} samples of {:.3e} s; "
+        "Filterbank: {} channels, {:.3f} to {:.3f} MHz, {} samples of {:.3e} "
+        "s; "
         "time scrunch factor {} -> {:.3e} s",
-        reader_.nchans(), meta_.fmin, meta_.fmax, reader_.nsamp(), reader_.tsamp(), tscrunch_,
-        tsamp_);
+        reader_.nchans(), meta_.fmin, meta_.fmax, reader_.nsamp(),
+        reader_.tsamp(), tscrunch_, tsamp_);
 
     const double dm_start = config.dmselect.min.value_or(0.0);
     if (!config.dmselect.max) {
       throw std::runtime_error("dmselect.max is required for filterbank input");
     }
     const double dm_end = ApplyDmSinbCap(*config.dmselect.max, config, meta_);
-    requested_dms_
-        = GenerateDmGrid(meta_.fmin, meta_.fmax, reader_.nchans(), tsamp_, config.MinPulseWidth(),
-                         config.dedispersion.max_snr_loss, dm_start, dm_end);
-    spdlog::info("DM grid: {} trials from {:.3f} to {:.3f}", requested_dms_.size(),
-                 requested_dms_.front(), requested_dms_.back());
+    requested_dms_ =
+        GenerateDmGrid(meta_.fmin, meta_.fmax, reader_.nchans(), tsamp_,
+                       config.MinPulseWidth(), config.dedispersion.max_snr_loss,
+                       dm_start, dm_end);
+    spdlog::info("DM grid: {} trials from {:.3f} to {:.3f}",
+                 requested_dms_.size(), requested_dms_.front(),
+                 requested_dms_.back());
 
-    // Finding the actual (rounded) DMs now, with a probe run on a small DM batch, would be
-    // costly; instead, they are taken from each batch as it is dedispersed.
-    const auto nds = static_cast<double>(reader_.nsamp() / tscrunch_);
-    const double bytes_per_dm = nds * sizeof(float);
+    // Finding the actual (rounded) DMs now, with a probe run on a small DM
+    // batch, would be costly; instead, they are taken from each batch as it is
+    // dedispersed.
+    const size_t nds = reader_.nsamp() / tscrunch_;
+    const auto bytes_per_dm = static_cast<double>(nds * sizeof(float));
     batch_size_ = std::max<size_t>(
-        1, static_cast<size_t>(config.dedispersion.max_memory_gb * (1u << 30) / bytes_per_dm));
+        1, static_cast<size_t>(config.dedispersion.max_memory_gb * (1u << 30) /
+                               bytes_per_dm));
     spdlog::info("Dedispersing in batches of up to {} DM trials", batch_size_);
     tobs_ = nds * tsamp_;
   }
@@ -225,7 +257,8 @@ class FilterbankSource : public Source {
 
   void ForEach(const Callback& fn, int nthreads) override {
     dms_.clear();
-    for (size_t start = 0; start < requested_dms_.size(); start += batch_size_) {
+    for (size_t start = 0; start < requested_dms_.size();
+         start += batch_size_) {
       const size_t end = std::min(requested_dms_.size(), start + batch_size_);
       const std::vector<double> batch(requested_dms_.begin() + start,
                                       requested_dms_.begin() + end);
@@ -236,7 +269,8 @@ class FilterbankSource : public Source {
       }
       tobs_ = block.nsamp * block.tsamp;
       const size_t base = dms_.size();
-      // Drop DMs already produced by a previous batch (identical after rounding)
+      // Drop DMs already produced by a previous batch (identical after
+      // rounding)
       std::vector<size_t> rows;
       for (size_t i = 0; i < block.dms.size(); ++i) {
         if (dms_.empty() || block.dms[i] > dms_.back()) {
@@ -246,19 +280,24 @@ class FilterbankSource : public Source {
       }
       const ThreadSplit split = SplitThreads(nthreads, rows.size());
       ParallelFor(rows.size(), split.outer, [&](size_t i) {
-        fn(base + i, std::span<float>(block.Row(rows[i]), block.nsamp), block.tsamp, split.inner);
+        fn(base + i, std::span<float>(block.Row(rows[i]), block.nsamp),
+           block.tsamp, split.inner);
       });
     }
   }
 
-  std::vector<TimeSeries> Load(const std::vector<double>& dms, int nthreads) override {
-    const DedispersedBlock block = Dedisperse(reader_, tscrunch_, dms, nthreads);
+  std::vector<TimeSeries> Load(const std::vector<double>& dms,
+                               int nthreads) override {
+    const DedispersedBlock block =
+        Dedisperse(reader_, tscrunch_, dms, nthreads);
     std::vector<TimeSeries> out;
     for (const double dm : dms) {
       // Pick the row with the closest DM
       size_t best = 0;
       for (size_t i = 1; i < block.dms.size(); ++i) {
-        if (std::abs(block.dms[i] - dm) < std::abs(block.dms[best] - dm)) best = i;
+        if (std::abs(block.dms[i] - dm) < std::abs(block.dms[best] - dm)) {
+          best = i;
+        }
       }
       TimeSeries ts;
       ts.data.assign(block.Row(best), block.Row(best) + block.nsamp);
@@ -295,7 +334,8 @@ std::string InferFormat(const std::string& fname, const Config& config) {
       format = "sigproc";
     }
   }
-  if (format == "sigproc" && sigproc::NumChannels(priwo::sigproc::readhdr(fname), fname) > 1) {
+  if (format == "sigproc" &&
+      sigproc::NumChannels(priwo::sigproc::readhdr(fname), fname) > 1) {
     format = "filterbank";
   }
   return format;
@@ -303,20 +343,24 @@ std::string InferFormat(const std::string& fname, const Config& config) {
 
 }  // namespace
 
-std::unique_ptr<Source> OpenSource(const std::vector<std::string>& files, const Config& config) {
+std::unique_ptr<Source> OpenSource(const std::vector<std::string>& files,
+                                   const Config& config) {
   if (files.empty()) throw std::runtime_error("no input files");
   const std::string format = InferFormat(files[0], config);
   spdlog::info("Input format: {}, {} file(s)", format, files.size());
 
   if (format == "filterbank") {
-    if (files.size() != 1) throw std::runtime_error("only one filterbank file can be searched");
+    if (files.size() != 1) {
+      throw std::runtime_error("only one filterbank file can be searched");
+    }
     auto source = std::make_unique<FilterbankSource>(files[0], config);
     config.ValidateForInput(source->tsamp());
     return source;
   }
   auto source = std::make_unique<FilesSource>(files, format, config);
-  spdlog::info("Max sampling time = {:.6e} s, checking pipeline config parameter values",
-               source->tsamp_max());
+  spdlog::info(
+      "Max sampling time = {:.6e} s, checking pipeline config parameter values",
+      source->tsamp_max());
   config.ValidateForInput(source->tsamp_max());
   return source;
 }

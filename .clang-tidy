@@ -8,12 +8,16 @@
 #   - narrowing-conversions: sample counts and bin numbers are used in
 #     floating-point formulas throughout.
 #   - implicit-widening-of-multiplication-result: likewise.
+#   - signed-bitwise: shifts of non-negative constants and of 128-bit integers.
+#   - exception-escape: origami uses exceptions, and main() reports them.
 #   - use-ranges, use-integer-sign-comparison: matters of taste.
 Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
   -bugprone-narrowing-conversions,
+  -bugprone-signed-bitwise,
+  -bugprone-exception-escape,
   -bugprone-implicit-widening-of-multiplication-result,
   cppcoreguidelines-pro-type-member-init,
   google-*,
@@ -31,8 +35,10 @@ Checks: >
   -performance-enum-size,
   readability-identifier-naming,
 WarningsAsErrors: '*'
-HeaderFilterRegex: '/(include/origami|tests)/.*\.h$'
+HeaderFilterRegex: '(include/origami|tests)/.*\.h$'
 CheckOptions:
+  # Internal headers of the libraries we use: include their public ones.
+  - { key: misc-include-cleaner.IgnoreHeaders, value: 'priwo/detail/.*;nlohmann/json_fwd\.hpp' }
   # Bodies on the same line as their `if` or `for` may omit the braces.
   - { key: google-readability-braces-around-statements.ShortStatementLines, value: 1 }
   - { key: readability-identifier-naming.NamespaceCase,          value: lower_case }
@@ -58,4 +64,6 @@ CheckOptions:
   - { key: readability-identifier-naming.StaticConstantCase,     value: CamelCase  }
   - { key: readability-identifier-naming.StaticConstantPrefix,   value: k          }
   - { key: readability-identifier-naming.MacroDefinitionCase,    value: UPPER_CASE }
+  # Include guards end in an underscore.
+  - { key: readability-identifier-naming.MacroDefinitionIgnoredRegexp, value: 'ORIGAMI_.*_H_' }
 ...

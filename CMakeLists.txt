@@ -113,7 +113,7 @@ endif()
 # ---------------------------------------------------------------------------
 add_executable(origami src/main.cc)
 target_link_libraries(origami PRIVATE liborigami)
-target_include_directories(origami SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
+target_include_directories(origami PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(origami PRIVATE -Wall -Wextra)
 
 find_lto(CXX)

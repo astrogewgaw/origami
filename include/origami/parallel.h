@@ -1,3 +1,6 @@
+// Copyright (c) 2026 - 2027 Ujjwal Panda
+// SPDX-License-Identifier: MIT
+
 #ifndef ORIGAMI_PARALLEL_H_
 #define ORIGAMI_PARALLEL_H_
 
@@ -5,15 +8,17 @@
 
 #include <omp.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <exception>
 #include <mutex>
 
 namespace origami {
 
-// Exceptions must not escape an OpenMP parallel region (that calls std::terminate). Run the
-// body of each iteration through Run(), and call Rethrow() after the region: it rethrows the
-// first exception thrown by any iteration.
+// Exceptions must not escape an OpenMP parallel region (that calls
+// std::terminate). Run the body of each iteration through Run(), and call
+// Rethrow() after the region: it rethrows the first exception thrown by any
+// iteration.
 class ExceptionCollector {
  public:
   template <typename F>
@@ -21,7 +26,7 @@ class ExceptionCollector {
     try {
       body();
     } catch (...) {
-      std::lock_guard lock(mutex_);
+      std::scoped_lock lock(mutex_);
       if (!first_) first_ = std::current_exception();
     }
   }
@@ -35,19 +40,22 @@ class ExceptionCollector {
   std::exception_ptr first_;
 };
 
-// Calls body(i) for every i in [0, n), on up to num_threads threads, in no particular order.
-// Every iteration runs even if another one throws; the first exception is then rethrown.
+// Calls body(i) for every i in [0, n), on up to num_threads threads, in no
+// particular order. Every iteration runs even if another one throws; the first
+// exception is then rethrown.
 template <typename Body>
 void ParallelFor(size_t n, int num_threads, const Body& body) {
   ExceptionCollector errors;
-#pragma omp parallel for num_threads(num_threads) schedule(dynamic) if (num_threads > 1)
+  const int team = std::max(1, num_threads);
+#pragma omp parallel for num_threads(team) schedule(dynamic)
   for (size_t i = 0; i < n; ++i) {
     errors.Run([&] { body(i); });
   }
   errors.Rethrow();
 }
 
-// Allows ParallelFor() calls to be nested up to 'levels' deep; deeper ones run serially.
+// Allows ParallelFor() calls to be nested up to 'levels' deep; deeper ones run
+// serially.
 inline void SetMaxParallelLevels(int levels) {
   omp_set_max_active_levels(levels);
 }

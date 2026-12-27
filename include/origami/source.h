@@ -1,3 +1,6 @@
+// Copyright (c) 2026 - 2027 Ujjwal Panda
+// SPDX-License-Identifier: MIT
+
 #ifndef ORIGAMI_SOURCE_H_
 #define ORIGAMI_SOURCE_H_
 
@@ -16,8 +19,8 @@ namespace origami {
 // Source of dedispersed time series: either files, or a dedispersed filterbank.
 class Source {
  public:
-  // Receives the index of a DM trial in dms(), its data (which it may modify), its sampling
-  // time, and the number of threads it may use.
+  // Receives the index of a DM trial in dms(), its data (which it may modify),
+  // its sampling time, and the number of threads it may use.
   using Callback = std::function<void(size_t, std::span<float>, double, int)>;
 
   virtual ~Source() = default;
@@ -32,12 +35,15 @@ class Source {
   // Calls fn for every selected DM, in parallel.
   virtual void ForEach(const Callback& fn, int nthreads) = 0;
   // Loads the (raw) time series of the given selected DMs.
-  virtual std::vector<TimeSeries> Load(const std::vector<double>& dms, int nthreads) = 0;
+  virtual std::vector<TimeSeries> Load(const std::vector<double>& dms,
+                                       int nthreads) = 0;
 };
 
-// Opens the input files of a search, inferring their format if the configuration does not
-// give it. Throws if the files are unsuitable for the configured search.
-std::unique_ptr<Source> OpenSource(const std::vector<std::string>& files, const Config& config);
+// Opens the input files of a search, inferring their format if the
+// configuration does not give it. Throws if the files are unsuitable for the
+// configured search.
+std::unique_ptr<Source> OpenSource(const std::vector<std::string>& files,
+                                   const Config& config);
 
 }  // namespace origami
 

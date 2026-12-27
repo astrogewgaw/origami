@@ -1,21 +1,25 @@
+// Copyright (c) 2026 - 2027 Ujjwal Panda
+// SPDX-License-Identifier: MIT
+
 #ifndef ORIGAMI_IO_PRESTO_H_
 #define ORIGAMI_IO_PRESTO_H_
-
-#include <priwo/presto/inf.h>
 
 #include <string>
 
 #include "origami/timeseries.h"
+#include "priwo/presto/inf.h"
 
 namespace origami::presto {
 
-  // Metadata of the time series described by the .inf file 'fname', parsed by priwo. Throws
-  // for artificial data and for bands other than Radio, X-ray and Gamma, as riptide does.
-  Metadata GetMetadata(const priwo::presto::Inf& inf, const std::string& fname);
+// Metadata of the time series described by the .inf file 'fname', parsed by
+// priwo. Throws for artificial data and for bands other than Radio, X-ray and
+// Gamma, as riptide does.
+Metadata GetMetadata(const priwo::presto::Inf& inf, const std::string& fname);
 
-  // Loads the time series described by a .inf file from the .dat file next to it. Logs a
-  // warning for X-ray and Gamma data, whose noise statistics are not Gaussian.
-  TimeSeries Load(const std::string& inf_fname);
+// Loads the time series described by a .inf file from the .dat file next to it.
+// Logs a warning for X-ray and Gamma data, whose noise statistics are not
+// Gaussian.
+TimeSeries Load(const std::string& inf_fname);
 
 }  // namespace origami::presto
 

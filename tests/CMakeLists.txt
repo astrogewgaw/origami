@@ -10,6 +10,7 @@ add_executable(origami_tests parity_test.cc sigproc_test.cc)
 target_link_libraries(
   origami_tests PRIVATE liborigami Catch2::Catch2WithMain nlohmann_json::nlohmann_json
 )
+target_include_directories(origami_tests PRIVATE "${PROJECT_SOURCE_DIR}")
 target_compile_definitions(
   origami_tests PRIVATE ORIGAMI_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data"
 )

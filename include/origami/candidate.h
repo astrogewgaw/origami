@@ -1,3 +1,6 @@
+// Copyright (c) 2026 - 2027 Ujjwal Panda
+// SPDX-License-Identifier: MIT
+
 #ifndef ORIGAMI_CANDIDATE_H_
 #define ORIGAMI_CANDIDATE_H_
 
@@ -9,13 +12,13 @@
 
 namespace origami {
 
-  // Final data product: a folded signal and the peaks it was built from.
-  struct Candidate {
-    Peak params;              // the highest S/N peak of its cluster
-    Metadata tsmeta;          // metadata of the DM trial it was folded from
-    std::vector<Peak> peaks;  // all the peaks of its cluster
-    Folded subints;           // folded sub-integrations
-  };
+// Final data product: a folded signal and the peaks it was built from.
+struct Candidate {
+  Peak params;              // the highest S/N peak of its cluster
+  Metadata tsmeta;          // metadata of the DM trial it was folded from
+  std::vector<Peak> peaks;  // all the peaks of its cluster
+  Folded subints;           // folded sub-integrations
+};
 
 }  // namespace origami
 
