@@ -96,14 +96,14 @@ namespace og {
         : format(format) {
       for (const auto& f : files) {
         if (format == "presto") {
-          metas.push_back(presto::metadata(presto::read_inf(f)));
-          tsamps.push_back(presto::read_inf(f).tsamp);
+          const auto inf = priwo::presto::readinf(f);
+          metas.push_back(presto::metadata(inf, f));
+          tsamps.push_back(inf.dt);
         } else {
-          const auto hdr = sigproc::read_header(f);
-          metas.push_back(sigproc::metadata(hdr));
-          tsamps.push_back(hdr.tsamp());
+          const auto hdr = priwo::sigproc::readhdr(f);
+          metas.push_back(sigproc::metadata(hdr, f));
+          tsamps.push_back(sigproc::sampling_time(hdr, f));
         }
-        metas.back().fname = fs::absolute(f).string();
       }
       if (metas.empty()) throw std::runtime_error("no input files");
 
@@ -210,8 +210,7 @@ namespace og {
   public:
     FilterbankSource(const std::string& fname, const Config& config)
         : reader(fname), config(config) {
-      const auto& hdr = reader.header();
-      meta = sigproc::metadata(hdr);
+      meta = reader.metadata();
       if (!meta.has_band) throw std::runtime_error(fname + ": missing fch1/foff in the header");
 
       // Largest integer time scrunch compatible with the requested phase resolutions
@@ -221,12 +220,12 @@ namespace og {
             tres, r.ffa_search.period_min / std::max(r.ffa_search.bins_min, r.candidates.bins));
       tscrunch = config.dedispersion.tscrunch;
       if (tscrunch == 0)
-        tscrunch = std::max<std::size_t>(1, static_cast<std::size_t>(tres / hdr.tsamp()));
-      tsamp = hdr.tsamp() * tscrunch;
+        tscrunch = std::max<std::size_t>(1, static_cast<std::size_t>(tres / reader.tsamp()));
+      tsamp = reader.tsamp() * tscrunch;
       spdlog::info(
           "Filterbank: {} channels, {:.3f} to {:.3f} MHz, {} samples of {:.3e} s; "
           "time scrunch factor {} -> {:.3e} s",
-          reader.nchans(), meta.fmin, meta.fmax, reader.nsamp(), hdr.tsamp(), tscrunch, tsamp);
+          reader.nchans(), meta.fmin, meta.fmax, reader.nsamp(), reader.tsamp(), tscrunch, tsamp);
 
       const double dm_start = config.dmselect.min.value_or(0.0);
       if (!config.dmselect.max)
@@ -329,7 +328,9 @@ namespace og {
       const std::string ext = fs::path(files[0]).extension().string();
       format = ext == ".inf" ? "presto" : ext == ".fil" ? "filterbank" : "sigproc";
     }
-    if (format == "sigproc" && sigproc::read_header(files[0]).nchans() > 1) format = "filterbank";
+    if (format == "sigproc"
+        && sigproc::num_channels(priwo::sigproc::readhdr(files[0]), files[0]) > 1)
+      format = "filterbank";
     spdlog::info("Input format: {}, {} file(s)", format, files.size());
 
     if (format == "filterbank") {

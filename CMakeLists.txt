@@ -44,6 +44,13 @@ CPMAddPackage(
           "DMT_BUILD_BENCHMARKS OFF"
           "DMT_ENABLE_NATIVE_ARCH ${ORIGAMI_NATIVE}"
 )
+# priwo has no tagged releases yet
+CPMAddPackage(
+  NAME priwo
+  GITHUB_REPOSITORY astrogewgaw/priwo.cpp
+  GIT_TAG d63c6e368d03752abcd2e0c234da654ac886eed1
+  OPTIONS "PRIWO_BUILD_TESTS OFF"
+)
 CPMAddPackage(
   NAME nlohmann_json
   GITHUB_REPOSITORY nlohmann/json
@@ -77,7 +84,7 @@ target_include_directories(
 )
 target_link_libraries(
   liborigami
-  PUBLIC OpenMP::OpenMP_CXX spdlog::spdlog
+  PUBLIC OpenMP::OpenMP_CXX priwo::priwo spdlog::spdlog
   PRIVATE dmt::dmt nlohmann_json::nlohmann_json tomlplusplus::tomlplusplus
 )
 target_compile_options(liborigami PRIVATE -Wall -Wextra)

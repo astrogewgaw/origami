@@ -205,18 +205,19 @@ TEST_CASE("PRESTO reader matches riptide on riptide's fixtures", "[parity][prest
     }
   }
   SECTION("metadata") {
-    const auto inf = og::presto::read_inf(test::data("riptide/fake_presto_radio_breaks.inf"));
-    CHECK(inf.breaks);
-    REQUIRE(inf.onoff_pairs.size() == 2);
-    CHECK(inf.onoff_pairs[0] == std::pair<long, long>{0, 14});
-    CHECK(inf.onoff_pairs[1] == std::pair<long, long>{15, 15});
+    const auto fname = test::data("riptide/fake_presto_radio_breaks.inf");
+    const auto inf = priwo::presto::readinf(fname);
+    CHECK(inf.has_breaks());
+    REQUIRE(inf.onoff.size() == 2);
+    CHECK(inf.onoff[0] == std::pair<std::uint64_t, std::uint64_t>{0, 14});
+    CHECK(inf.onoff[1] == std::pair<std::uint64_t, std::uint64_t>{15, 15});
     CHECK(inf.dm == 42.42);
-    CHECK(inf.nchan == 1024);
-    const auto md = og::presto::metadata(inf);
+    CHECK(inf.num_chan == 1024);
+    const auto md = og::presto::metadata(inf, fname);
     CHECK(md.dec_deg < 0);  // "-00:00:01" is negative
     CHECK(md.fmin == 1182.1953125);
     CHECK(md.fmax == 1182.1953125 + 1024 * 0.390625);
-    const auto x = og::presto::read_inf(test::data("riptide/fake_presto_xray.inf"));
-    CHECK(x.em_band == "X-ray");
+    const auto x = priwo::presto::readinf(test::data("riptide/fake_presto_xray.inf"));
+    CHECK(x.band == "X-ray");
   }
 }

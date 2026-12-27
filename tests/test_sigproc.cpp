@@ -66,38 +66,38 @@ TEST_CASE("SIGPROC filterbank header parsing", "[sigproc]") {
     for (const bool desc : {true, false}) {
       DYNAMIC_SECTION(nbits << "-bit, " << (desc ? "descending" : "ascending")) {
         const std::string fname = fil(nbits, desc);
-        const auto hdr = og::sigproc::read_header(fname);
-        CHECK(hdr.nchans() == kNchans);
-        CHECK(hdr.nbits() == nbits);
-        CHECK(hdr.nifs() == 1);
-        CHECK(hdr.get_int("telescope_id") == 7);
-        CHECK(hdr.get_int("machine_id") == 9);
-        CHECK(hdr.get_int("data_type") == 1);
-        CHECK(hdr.get_string("source_name") == "FAKE_PSR");
-        CHECK(hdr.tsamp() == 6.4e-5);
-        CHECK(hdr.get_double("tstart") == 60000.5);
-        CHECK(hdr.get_double("fch1") == (desc ? 1500.0 : 1200.0));
-        CHECK(hdr.get_double("foff") == (desc ? -1.5 : 1.5));
-        CHECK(hdr.get_double("src_raj") == 123456.7);
-        CHECK(hdr.get_double("src_dej") == -301530.0);
-        CHECK(!hdr.has("signed"));
+        const auto hdr = priwo::sigproc::readhdr(fname);
+        CHECK(hdr.nchans == kNchans);
+        CHECK(hdr.nbits == nbits);
+        CHECK(hdr.nifs == 1);
+        CHECK(hdr.telescope_id == 7);
+        CHECK(hdr.machine_id == 9);
+        CHECK(hdr.data_type == 1);
+        CHECK(hdr.source_name == "FAKE_PSR");
+        CHECK(hdr.tsamp == 6.4e-5);
+        CHECK(hdr.tstart == 60000.5);
+        CHECK(hdr.fch1 == (desc ? 1500.0 : 1200.0));
+        CHECK(hdr.foff == (desc ? -1.5 : 1.5));
+        CHECK(hdr.src_raj == 123456.7);
+        CHECK(hdr.src_dej == -301530.0);
+        CHECK(!hdr.signedints);
 
         // The header ends right after the HEADER_END flag, and the data fill the rest
         const auto size = std::filesystem::file_size(fname);
-        CHECK(hdr.bytesize == size - kNsamp * kNchans * nbits / 8);
+        CHECK(hdr.size == size - kNsamp * kNchans * nbits / 8);
         std::ifstream f(fname, std::ios::binary);
-        f.seekg(static_cast<std::streamoff>(hdr.bytesize - 10));
+        f.seekg(static_cast<std::streamoff>(hdr.size - 10));
         std::string flag(10, '\0');
         f.read(flag.data(), 10);
         CHECK(flag == "HEADER_END");
-        CHECK(hdr.nsamp() == kNsamp);
+        CHECK(og::sigproc::num_samples(hdr, fname) == kNsamp);
 
         // Band edges, half a channel beyond the outermost channel centres
         const double lo = desc ? 1500.0 - 15 * 1.5 : 1200.0;
-        CHECK_THAT(hdr.fmin(), WithinAbs(lo - 0.75, 1e-9));
-        CHECK_THAT(hdr.fmax(), WithinAbs(lo + 15 * 1.5 + 0.75, 1e-9));
+        const auto md = og::sigproc::metadata(hdr, fname);
+        CHECK_THAT(md.fmin, WithinAbs(lo - 0.75, 1e-9));
+        CHECK_THAT(md.fmax, WithinAbs(lo + 15 * 1.5 + 0.75, 1e-9));
 
-        const auto md = og::sigproc::metadata(hdr);
         CHECK_THAT(md.ra_deg, WithinRel(15.0 * (12 + 34 / 60.0 + 56.7 / 3600.0), 1e-12));
         CHECK_THAT(md.dec_deg, WithinRel(-(30 + 15 / 60.0 + 30 / 3600.0), 1e-12));
         CHECK(md.mjd == 60000.5);
@@ -114,8 +114,8 @@ TEST_CASE("SIGPROC filterbank unpacking", "[sigproc]") {
       og::sigproc::FilterbankReader reader(fil(nbits, false));
       const auto& hdr = reader.header();
       std::ifstream f(fil(nbits, false), std::ios::binary);
-      f.seekg(static_cast<std::streamoff>(hdr.bytesize));
-      std::vector<unsigned char> raw(kNsamp * hdr.bytes_per_sample());
+      f.seekg(static_cast<std::streamoff>(hdr.size));
+      std::vector<unsigned char> raw(kNsamp * reader.bytes_per_sample());
       f.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(raw.size()));
       std::vector<float> out(kNsamp * kNchans);
       reader.unpack(raw.data(), kNsamp, out.data());

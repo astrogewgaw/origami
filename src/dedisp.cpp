@@ -28,12 +28,11 @@ namespace og {
 
   DedispersedBlock dedisperse(sigproc::FilterbankReader& reader, std::size_t tscrunch,
                               const std::vector<double>& dms, int nthreads) {
-    const auto& hdr = reader.header();
     const std::size_t nchans = reader.nchans();
     const std::size_t nds = reader.nsamp() / tscrunch;
-    const double tsamp = hdr.tsamp() * tscrunch;
-    const auto fmin = static_cast<float>(hdr.fmin());
-    const auto fmax = static_cast<float>(hdr.fmax());
+    const double tsamp = reader.tsamp() * tscrunch;
+    const auto fmin = static_cast<float>(reader.metadata().fmin);
+    const auto fmax = static_cast<float>(reader.metadata().fmax);
     if (dms.empty()) throw std::invalid_argument("no DM trials to dedisperse");
 
     // Block length: large enough to amortise the transform's history, bounded for memory
