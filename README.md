@@ -11,9 +11,10 @@ across DM trials.
 
 ## Building
 
-Requirements: CMake ≥ 3.18, GCC ≥ 11 (C++20), OpenMP, and FFTW3 (single precision, for dmt).
-The other dependencies (dmt, spdlog, toml++, nlohmann_json, Catch2) are fetched at configure
-time by [CPM](https://github.com/cpm-cmake/CPM.cmake).
+Requirements: CMake ≥ 3.18, GCC ≥ 13 (C++20, with `<format>`), OpenMP, and FFTW3 (single
+precision, for dmt). The other dependencies (dmt, [priwo.cpp](https://github.com/astrogewgaw/priwo.cpp), spdlog,
+toml++, nlohmann_json, Catch2) are fetched at configure time by
+[CPM](https://github.com/cpm-cmake/CPM.cmake).
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -42,8 +43,10 @@ sub-integrations and profile.
 
 ### Input formats
 
+PRESTO and SIGPROC files are read with [priwo.cpp](https://github.com/astrogewgaw/priwo.cpp).
+
 - **PRESTO** `.inf` + `.dat`: one file per DM trial. The DM trials to search are selected as
-  riptide does.
+  riptide does. The `.dat` file must have as many samples as its `.inf` file says.
 - **SIGPROC** `.tim`: one file per DM trial. Give the band in `[data]`.
 - **SIGPROC** `.fil` filterbanks (1, 2, 4, 8, 16 or 32 bits): dedispersed with dmt's FDMT over a
   DM grid from dmt's S/N-loss rule, after time-scrunching to the resolution the search ranges
@@ -55,6 +58,8 @@ sub-integrations and profile.
 - `fpmin` is accepted but, as in riptide, has no effect.
 - The exact running median keeps a sorted window rather than running a quickselect on every
   sample. The results are identical and it is about 5x faster.
+- A `.dat` file whose length disagrees with its `.inf` file, or a `.tim` file that ends in a
+  partial sample, is an error.
 - Filterbank input, dedispersion and DM-trial batching are new.
 
 ## Tests
@@ -73,3 +78,24 @@ synthetic filterbanks (`tests/reference/make_fil.py`).
 
 `bench/bench_riptide.py` times origami against riptide on the same inputs, for individual
 kernels and end-to-end pipelines. The latest results are in `bench/results.md`.
+
+## Coding style
+
+The code follows the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html).
+Headers are in `include/origami`, sources in `src`. With `clang-format`, `clang-tidy` and
+`cpplint` installed:
+
+```sh
+files=$(git ls-files 'include/*.h' 'src/*.cc' 'tests/*.h' 'tests/*.cc' 'bench/*.cc')
+echo "$files" | xargs clang-format -i
+echo "$files" | grep '\.cc$' | xargs clang-tidy --quiet -p build
+echo "$files" | xargs cpplint --quiet
+```
+
+It departs from the guide, on purpose, in these ways:
+
+- **Exceptions** report errors, as they do in priwo.cpp, toml++ and CLI11.
+- **`<filesystem>`** is used: priwo.cpp's functions take its paths.
+- **`size_t`** is used for sizes and indices, as in the standard library.
+- **OpenMP** pragmas are used, but only inside `include/origami/parallel.h`. Other compiler
+  extensions are wrapped in `include/origami/port.h`.
