@@ -55,7 +55,6 @@ PRESTO and SIGPROC files are read with [priwo.cpp](https://github.com/astrogewga
 ### Differences from riptide
 
 - Configuration is TOML instead of YAML, and candidate plots are not produced.
-- `fpmin` is accepted but, as in riptide, has no effect.
 - The exact running median keeps a sorted window rather than running a quickselect on every
   sample. The results are identical and it is about 5x faster.
 - A `.dat` file whose length disagrees with its `.inf` file, or a `.tim` file that ends in a

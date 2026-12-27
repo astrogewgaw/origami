@@ -102,14 +102,13 @@ SearchRange ParseRange(const toml::table& t, size_t index) {
 
   const toml::table* fs = Subtable(t, "ffa_search", true, where);
   const std::string wfs = where + ".ffa_search";
-  CheckKeys(*fs, wfs,
-            {"period_min", "period_max", "bins_min", "bins_max", "fpmin",
-             "wtsp", "ducy_max"});
+  CheckKeys(
+      *fs, wfs,
+      {"period_min", "period_max", "bins_min", "bins_max", "wtsp", "ducy_max"});
   r.ffa_search.period_min = RequireDouble(*fs, "period_min", wfs);
   r.ffa_search.period_max = RequireDouble(*fs, "period_max", wfs);
   r.ffa_search.bins_min = RequireSize(*fs, "bins_min", wfs);
   r.ffa_search.bins_max = RequireSize(*fs, "bins_max", wfs);
-  Get(*fs, "fpmin", r.fpmin);
   Get(*fs, "wtsp", r.ffa_search.wtsp);
   Get(*fs, "ducy_max", r.ffa_search.ducy_max);
   if (!(r.ffa_search.wtsp > 1)) Fail("wtsp must be > 1");

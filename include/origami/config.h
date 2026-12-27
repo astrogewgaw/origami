@@ -48,7 +48,6 @@ struct CandidateConfig {
 struct SearchRange {
   std::string name;
   SearchParams ffa_search;
-  size_t fpmin = 8;  // accepted for compatibility; unused, as in riptide
   PeakParams find_peaks;
   CandidateConfig candidates;
 };
