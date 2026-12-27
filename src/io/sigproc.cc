@@ -4,6 +4,7 @@
 #include "origami/io/sigproc.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -53,6 +54,29 @@ void Convert(const uint8_t* src, size_t n, float* out) {
     std::memcpy(&v, src + i * sizeof(T), sizeof(T));
     out[i] = static_cast<float>(v);
   }
+}
+
+// Read() transposes the data in tiles, each summed in a small buffer before it
+// is copied out. Writing to the output directly is up to 60x slower: its rows
+// are usually a power of two samples apart, so that the same sample of every
+// channel competes for the same few cache lines.
+constexpr size_t kTileChannels = 16;
+constexpr size_t kTileSamples = 64;
+using Tile = std::array<float, kTileChannels * kTileSamples>;
+
+// Transposes nc <= kTileChannels channels of nk <= kTileSamples output samples,
+// each the sum of 'tscrunch' consecutive rows of 'stride' floats. Channel c of
+// the result starts at element c * kTileSamples.
+Tile TransposeTile(const float* rows, size_t stride, size_t nc, size_t nk,
+                   size_t tscrunch) {
+  Tile tile{};
+  for (size_t k = 0; k < nk; ++k) {
+    for (size_t j = 0; j < tscrunch; ++j) {
+      const float* row = rows + (k * tscrunch + j) * stride;
+      for (size_t c = 0; c < nc; ++c) tile[c * kTileSamples + k] += row[c];
+    }
+  }
+  return tile;
 }
 }  // namespace
 
@@ -191,7 +215,6 @@ void FilterbankReader::Read(size_t start, size_t nout, size_t tscrunch,
   if (start + nout * tscrunch > nsamp_) {
     throw std::out_of_range("requested samples exceed the length of " + fname_);
   }
-  std::fill(out, out + nchans_ * nout, 0.0f);
 
   // Read whole scrunched samples, in chunks of about 32 MiB of raw data
   const size_t chunk_out =
@@ -208,12 +231,16 @@ void FilterbankReader::Read(size_t start, size_t nout, size_t tscrunch,
                static_cast<std::streamsize>(raw_.size()));
     if (!file_) throw std::runtime_error(fname_ + ": truncated data");
     Unpack(raw_.data(), nraw, unpacked_.data());
-    for (size_t k = 0; k < nchunk; ++k) {
-      for (size_t j = 0; j < tscrunch; ++j) {
-        const float* row = unpacked_.data() + (k * tscrunch + j) * nchans_;
-        for (size_t c = 0; c < nchans_; ++c) {
-          const size_t dst = descending_ ? nchans_ - 1 - c : c;
-          out[dst * nout + o0 + k] += row[c];
+    for (size_t k0 = 0; k0 < nchunk; k0 += kTileSamples) {
+      const size_t nk = std::min(kTileSamples, nchunk - k0);
+      const float* rows = unpacked_.data() + k0 * tscrunch * nchans_;
+      for (size_t c0 = 0; c0 < nchans_; c0 += kTileChannels) {
+        const size_t nc = std::min(kTileChannels, nchans_ - c0);
+        const Tile tile = TransposeTile(rows + c0, nchans_, nc, nk, tscrunch);
+        for (size_t c = 0; c < nc; ++c) {
+          const size_t dst = descending_ ? nchans_ - 1 - (c0 + c) : c0 + c;
+          std::copy_n(tile.begin() + c * kTileSamples, nk,
+                      out + dst * nout + o0 + k0);
         }
       }
     }
