@@ -1,0 +1,73 @@
+// In-process timings of origami's kernels, for comparison with riptide's (bench_riptide.py).
+//
+//   origami_bench <kernel> <input.npy> <tsamp> <repeats> [threads]
+//
+// kernel is one of: ffa (input is a 2D array), periodogram, running_median, search.
+// Prints one JSON object: {"kernel": ..., "times": [seconds, ...]}.
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "origami/config.h"
+#include "origami/ffa.h"
+#include "origami/io/npy.h"
+#include "origami/periodogram.h"
+#include "origami/pipeline.h"
+#include "origami/running_median.h"
+
+namespace {
+  // Config A's search ranges (riptide's tests/pipeline_config_A.yml)
+  og::Config config_a() {
+    og::Config c;
+    og::SearchRange medium, slow;
+    medium.ffa_search = {0.5, 4.0, 480, 520, 0.2, 1.5};
+    medium.find_peaks.smin = 7.0;
+    slow.ffa_search = {4.0, 120.0, 960, 1040, 0.2, 1.5};
+    slow.find_peaks.smin = 7.0;
+    c.ranges = {medium, slow};
+    return c;
+  }
+}  // namespace
+
+int main(int argc, char* argv[]) {
+  if (argc < 5) {
+    std::fprintf(stderr, "usage: %s <kernel> <input.npy> <tsamp> <repeats> [threads]\n", argv[0]);
+    return 1;
+  }
+  const std::string kernel = argv[1];
+  const og::npy::Array arr = og::npy::load(argv[2]);
+  const double tsamp = std::atof(argv[3]);
+  const int repeats = std::atoi(argv[4]);
+  const int threads = argc > 5 ? std::atoi(argv[5]) : 1;
+  const std::vector<float> input = arr.as<float>();
+  const og::Config cfg = config_a();
+
+  // Output buffers are allocated once, outside the timed region
+  std::vector<float> temp(input.size()), out(input.size());
+
+  std::vector<double> times;
+  for (int r = 0; r < repeats; ++r) {
+    std::vector<float> data = input;
+    const auto t0 = std::chrono::steady_clock::now();
+    if (kernel == "ffa") {
+      const std::size_t m = arr.shape.at(0), p = arr.shape.at(1);
+      og::ffa_transform(data.data(), m, p, temp.data(), out.data());
+    } else if (kernel == "periodogram") {
+      for (const auto& rng : cfg.ranges) og::periodogram(data, tsamp, rng.ffa_search, threads);
+    } else if (kernel == "running_median") {
+      og::running_median(data, 101, out);
+    } else if (kernel == "search") {
+      og::search_timeseries(data, tsamp, 0.0, cfg, threads);
+    } else {
+      std::fprintf(stderr, "unknown kernel %s\n", kernel.c_str());
+      return 1;
+    }
+    times.push_back(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+  }
+  std::printf("{\"kernel\": \"%s\", \"times\": [", kernel.c_str());
+  for (std::size_t i = 0; i < times.size(); ++i) std::printf(i ? ", %.9f" : "%.9f", times[i]);
+  std::printf("]}\n");
+  return 0;
+}

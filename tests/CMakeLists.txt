@@ -6,7 +6,7 @@ CPMAddPackage(
 list(APPEND CMAKE_MODULE_PATH "${Catch2_SOURCE_DIR}/extras")
 include(Catch)
 
-add_executable(origami_tests test_parity.cpp test_sigproc.cpp)
+add_executable(origami_tests parity_test.cc sigproc_test.cc)
 target_link_libraries(
   origami_tests PRIVATE liborigami Catch2::Catch2WithMain nlohmann_json::nlohmann_json
 )

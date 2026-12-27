@@ -72,14 +72,14 @@ CPMAddPackage(
 # ---------------------------------------------------------------------------
 # Core library: everything under src/ except the CLI entry point
 # ---------------------------------------------------------------------------
-file(GLOB_RECURSE ORIGAMI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
-list(REMOVE_ITEM ORIGAMI_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
+file(GLOB_RECURSE ORIGAMI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cc")
+list(REMOVE_ITEM ORIGAMI_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cc")
 
 add_library(liborigami STATIC ${ORIGAMI_SOURCES})
 add_library(origami::origami ALIAS liborigami)
 set_target_properties(liborigami PROPERTIES OUTPUT_NAME origami)
 target_include_directories(
-  liborigami PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/hdr>
+  liborigami PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
                     $<INSTALL_INTERFACE:include/${PROJECT_NAME}-${PROJECT_VERSION}>
 )
 target_link_libraries(
@@ -101,7 +101,7 @@ set(ORIGAMI_KERNEL_FLAGS
     -fno-trapping-math
 )
 set_source_files_properties(
-  src/kernels.cpp src/ffa.cpp src/snratio.cpp src/downsample.cpp src/periodogram.cpp
+  src/kernels.cc src/ffa.cc src/snratio.cc src/downsample.cc src/periodogram.cc
   PROPERTIES COMPILE_OPTIONS "${ORIGAMI_KERNEL_FLAGS}"
 )
 if(ORIGAMI_NATIVE)
@@ -111,8 +111,9 @@ endif()
 # ---------------------------------------------------------------------------
 # Executable
 # ---------------------------------------------------------------------------
-add_executable(origami src/main.cpp)
+add_executable(origami src/main.cc)
 target_link_libraries(origami PRIVATE liborigami)
+target_include_directories(origami SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 target_compile_options(origami PRIVATE -Wall -Wextra)
 
 find_lto(CXX)
