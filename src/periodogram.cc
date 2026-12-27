@@ -39,6 +39,7 @@ void CheckArguments(double tsamp, const SearchParams& p) {
 // First FFA shift whose trial period is >= pmax (in samples): the number of
 // rows of a transform worth evaluating.
 size_t CeilShift(size_t rows, size_t cols, double pmax) {
+  if (rows == 1) return cols < pmax ? 1 : 0;
   return static_cast<size_t>(
       std::ceil(cols * (rows - 1.0) * (1.0 - cols / pmax)));
 }
@@ -143,21 +144,23 @@ Periodogram ComputePeriodogram(std::span<const float> data, double tsamp,
       Downsample(data.data(), size, lvl.f, dsbuf.data());
       input = dsbuf.data();
     }
-    const double dsvar = DownsampledVariance(size, lvl.f);
+    const NoiseMoments moments = DownsampledNoiseMoments(size, lvl.f);
 
     ParallelFor(lvl.trials.size(), nthreads, [&](size_t it) {
       const Trial& tr = lvl.trials[it];
       Workspace& ws = ThreadWorkspace();
       ws.Reserve(tr.rows * tr.bins, SnRatioScratchSize(tr.bins, widths));
 
-      const auto stdnoise = static_cast<float>(std::sqrt(tr.rows * dsvar));
+      const NoiseMoments noise{tr.rows * moments.var, tr.rows * moments.cov1};
       FfaTransform(input, tr.rows, tr.bins, ws.ffabuf.data(), ws.ffaout.data());
       SnRatioBlock(pg.snrs.data() + tr.offset * nw,
                    ConstBlock(ws.ffaout.data(), tr.rows_eval, tr.bins), widths,
-                   stdnoise, ws.scratch.data());
+                   noise, ws.scratch.data());
       for (size_t s = 0; s < tr.rows_eval; ++s) {
         pg.periods[tr.offset + s] =
-            lvl.tau * tr.bins * tr.bins / (tr.bins - s / (tr.rows - 1.0));
+            tr.rows == 1
+                ? lvl.tau * tr.bins
+                : lvl.tau * tr.bins * tr.bins / (tr.bins - s / (tr.rows - 1.0));
         pg.foldbins[tr.offset + s] = static_cast<uint32_t>(tr.bins);
       }
     });

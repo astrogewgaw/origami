@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numeric>
 #include <stdexcept>
+#include <utility>
 
 #include "origami/port.h"
 
@@ -16,14 +18,48 @@ size_t DownsampledSize(size_t n, double f) {
   return static_cast<size_t>(std::floor(n / f));
 }
 
-double DownsampledVariance(size_t n, double f) {
-  const double k = std::round(f);
-  const double r = std::abs(f - k);
-  const double x = DownsampledSize(n, f) * r;
-  if (x > 1) return f - 1.0 / 3.0;
-  // f is close to an integer: the fractional tail of the window grows from 0 to
-  // x
-  return k - x + 2.0 / 3.0 * x * x;
+namespace {
+constexpr size_t kMaxDenominator = 1000;
+
+// A factor counts as rational only while the drift stays below this value,
+// which riptide chose empirically.
+constexpr double kMaxDrift = 0.2;
+
+// The irreducible fraction p/q closest to f, with q <= kMaxDenominator.
+std::pair<size_t, size_t> ClosestFraction(double f) {
+  auto best_p = static_cast<size_t>(std::round(f));
+  size_t best_q = 1;
+  double best_error = std::abs(f - static_cast<double>(best_p));
+  for (size_t q = 1; q <= kMaxDenominator; ++q) {
+    const auto p = static_cast<size_t>(std::round(f * q));
+    const double error = std::abs(f - static_cast<double>(p) / q);
+    if (error < best_error) {
+      const size_t divisor = std::gcd(p, q);
+      best_p = p / divisor;
+      best_q = q / divisor;
+      best_error = error;
+    }
+  }
+  return {best_p, best_q};
+}
+}  // namespace
+
+NoiseMoments DownsampledNoiseMoments(size_t n, double f) {
+  const size_t nout = DownsampledSize(n, f);
+  const auto [p, q] = ClosestFraction(f);
+  // How far the window edges drift, over the whole output, from the q phases
+  // they would cycle through if f were exactly p/q
+  const double drift =
+      static_cast<double>(nout) * q * std::abs(f - static_cast<double>(p) / q);
+  if (q == 1 && drift < 1.0) {
+    return {f - drift + 2.0 / 3.0 * drift * drift,
+            drift / 2.0 - drift * drift / 3.0};
+  }
+  if (drift < kMaxDrift) {
+    const double q2 = static_cast<double>(q) * q;
+    return {f - 1.0 / 3.0 + 1.0 / (3.0 * q2), 1.0 / 6.0 - 1.0 / (6.0 * q2)};
+  }
+  return {f - 1.0 / 3.0, 1.0 / 6.0};
 }
 
 void Downsample(const float* ORIGAMI_RESTRICT in, size_t size, double f,

@@ -26,7 +26,7 @@ SIGNAL_PERIOD = 1.0
 PERIOD_TOLERANCE = 1.00e-4
 EXPECTED_DM = 10.0
 EXPECTED_WIDTH = 13
-EXPECTED_SNR = 18.5
+EXPECTED_SNR = 18.1
 SNR_TOLERANCE = 0.15
 
 INT_COLUMNS = {"width", "rank", "npeaks", "hfrac_num", "hfrac_denom", "fundamental_rank"}

@@ -1,5 +1,5 @@
 {
-  "riptide_version": "0.2.7",
+  "riptide_version": "0.3.2",
   "ffa_shapes": [
     [
       1,
@@ -81,6 +81,12 @@
       {
         "period_min": 4.0,
         "period_max": 30.0,
+        "bins_min": 960,
+        "bins_max": 1040
+      },
+      {
+        "period_min": 30.0,
+        "period_max": 60.0,
         "bins_min": 960,
         "bins_max": 1040
       }

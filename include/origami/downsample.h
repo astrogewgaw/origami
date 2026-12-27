@@ -13,9 +13,15 @@ namespace origami {
 // Number of output samples after downsampling n samples by a real factor f.
 size_t DownsampledSize(size_t n, double f);
 
-// Variance of unit-variance white noise after downsampling n samples by factor
-// f.
-double DownsampledVariance(size_t n, double f);
+// Average noise statistics of the samples of a downsampled series, in units of
+// the variance of its input, which is assumed to be white.
+struct NoiseMoments {
+  double var;   // variance
+  double cov1;  // covariance of adjacent samples, which can share an input one
+};
+
+// Noise moments after downsampling n samples by a factor f >= 1.
+NoiseMoments DownsampledNoiseMoments(size_t n, double f);
 
 // Downsamples by a real-valued factor 1 < f <= size, adding together
 // consecutive samples and fractions of samples (riptide's algorithm). out must

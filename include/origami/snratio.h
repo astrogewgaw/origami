@@ -9,27 +9,20 @@
 #include <vector>
 
 #include "origami/blocks.h"
+#include "origami/downsample.h"
 #include "origami/port.h"
 
 namespace origami {
 
-// Number of floats of scratch space that SnRatio() needs for a profile of n
+// Number of floats of scratch space that SnRatioBlock() needs for profiles of n
 // bins.
 size_t SnRatioScratchSize(size_t n, std::span<const size_t> widths);
 
-// Boxcar S/nbins of a single profile profile of nbins bins for every trial
-// width, using a boxcar of zero mean and unit square sum. scratch must hold
-// SnRatioScratchSize(nbins, widths) floats; snrs must hold widths.size()
-// floats.
-void SnRatio(float* ORIGAMI_RESTRICT snrs,
-             const float* ORIGAMI_RESTRICT profile, size_t nbins,
-             std::span<const size_t> widths, float stdnoise,
-             float* ORIGAMI_RESTRICT scratch);
-
-// SnRatio() applied to every row of a block; snrs holds rows * widths.size()
-// floats.
+// S/N of every profile (row) of a block for each boxcar width, maximised over
+// phase. 'noise' describes the noise in the profiles' bins. snrs must hold
+// rows * widths.size() floats, and scratch SnRatioScratchSize() floats.
 void SnRatioBlock(float* ORIGAMI_RESTRICT snrs, ConstBlock block,
-                  std::span<const size_t> widths, float stdnoise,
+                  std::span<const size_t> widths, NoiseMoments noise,
                   float* ORIGAMI_RESTRICT scratch);
 
 // Boxcar width trials: 1, then w -> max(w + 1, floor(wtsp * w)), up to max(1,

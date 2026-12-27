@@ -39,11 +39,11 @@ dmselect: {{min: 0.0, max: 1000.0, dmsinb_max: }}
 dereddening: {{rmed_width: 5.0, rmed_minpts: 101}}
 ranges:
   - name: medium
-    ffa_search: {{period_min: 0.5, period_max: 4.0, bins_min: 480, bins_max: 520, fpmin: 8, wtsp: 1.5}}
+    ffa_search: {{period_min: 0.5, period_max: 4.0, bins_min: 480, bins_max: 520, wtsp: 1.5}}
     find_peaks: {{smin: 7.0}}
     candidates: {{bins: 512, subints: 32}}
   - name: long
-    ffa_search: {{period_min: 4.0, period_max: 120.0, bins_min: 960, bins_max: 1040, fpmin: 8, wtsp: 1.5}}
+    ffa_search: {{period_min: 4.0, period_max: 120.0, bins_min: 960, bins_max: 1040, wtsp: 1.5}}
     find_peaks: {{smin: 7.0}}
     candidates: {{bins: 1024, subints: 32}}
 clustering: {{radius: 0.2}}
@@ -78,12 +78,12 @@ def kernel_benchmarks(bench, tmp, repeats, threads):
 
     rows = []
 
-    def add(name, rt, og, og_threads=None):
+    def add(name, rt, og, rt_threads=None, og_threads=None):
         rm, og_m = statistics.median(rt), statistics.median(og)
         rows.append((name, rm, og_m, rm / og_m))
         if og_threads is not None:
-            om = statistics.median(og_threads)
-            rows.append((f"{name}, origami {threads} threads", rm, om, rm / om))
+            rm, om = statistics.median(rt_threads), statistics.median(og_threads)
+            rows.append((f"{name}, {threads} threads", rm, om, rm / om))
 
     # FFA transform of a single block
     for m, p in [(256, 512), (2048, 1024)]:
@@ -109,19 +109,22 @@ def kernel_benchmarks(bench, tmp, repeats, threads):
         ts = TimeSeries.from_numpy_array(data, tsamp=TSAMP).normalise()
         nrep = repeats if tobs < 2000 else max(1, repeats // 3)
 
-        def rt_pgram():
+        def rt_pgram(num_threads=1):
             for rng in RANGES:
-                ffa_search(ts, deredden=False, already_normalised=True, **rng)
+                ffa_search(ts, deredden=False, already_normalised=True,
+                           num_threads=num_threads, **rng)
 
         add(f"periodogram (config A ranges), tobs={tobs:.0f} s", time_python(rt_pgram, nrep),
             time_origami(bench, "periodogram", f, nrep),
+            time_python(lambda: rt_pgram(threads), nrep) if threads > 1 else None,
             time_origami(bench, "periodogram", f, nrep, threads) if threads > 1 else None)
 
         def rt_search():
             t = TimeSeries.from_numpy_array(data, tsamp=TSAMP)
             t = t.deredden(5.0, minpts=101).normalise()
             for rng in RANGES:
-                _, pg = ffa_search(t, deredden=False, already_normalised=True, **rng)
+                _, pg = ffa_search(t, deredden=False, already_normalised=True, num_threads=1,
+                                   **rng)
                 find_peaks(pg, smin=7.0)
 
         add(f"single-DM search (deredden + periodogram + peaks), tobs={tobs:.0f} s",

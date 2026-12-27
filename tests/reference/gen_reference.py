@@ -86,6 +86,8 @@ def gen_search():
     ranges = [
         dict(period_min=0.5, period_max=4.0, bins_min=480, bins_max=520),
         dict(period_min=4.0, period_max=30.0, bins_min=960, bins_max=1040),
+        # Down to transforms of a single row
+        dict(period_min=30.0, period_max=60.0, bins_min=960, bins_max=1040),
     ]
     for i, rng in enumerate(ranges):
         _, pgram = ffa_search(ts, deredden=False, already_normalised=True, **rng)
