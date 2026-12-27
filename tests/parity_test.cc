@@ -18,105 +18,105 @@
 #include "origami/running_median.h"
 #include "origami/timeseries.h"
 
-using test::load_ref;
-using test::require_close;
+using test::LoadRef;
+using test::RequireClose;
 
 namespace {
-  nlohmann::json meta() {
-    std::ifstream f(test::data("reference/meta.json"));
+  nlohmann::json Meta() {
+    std::ifstream f(test::DataPath("reference/meta.json"));
     return nlohmann::json::parse(f);
   }
 }  // namespace
 
 TEST_CASE("FFA transform matches riptide", "[parity][ffa]") {
-  for (const auto& shape : meta()["ffa_shapes"]) {
-    const std::size_t m = shape[0], p = shape[1];
+  for (const auto& shape : Meta()["ffa_shapes"]) {
+    const size_t m = shape[0], p = shape[1];
     const std::string tag = std::to_string(m) + "x" + std::to_string(p);
     DYNAMIC_SECTION("shape " << tag) {
-      const auto in = load_ref("ffa_in_" + tag).as<float>();
-      const auto expected = load_ref("ffa_out_" + tag).as<float>();
+      const auto in = LoadRef("ffa_in_" + tag).As<float>();
+      const auto expected = LoadRef("ffa_out_" + tag).As<float>();
       std::vector<float> temp(m * p), out(m * p);
-      og::ffa_transform(in.data(), m, p, temp.data(), out.data());
-      require_close(out, expected, 1e-5, 1e-5);
+      origami::FfaTransform(in.data(), m, p, temp.data(), out.data());
+      RequireClose(out, expected, 1e-5, 1e-5);
     }
   }
 }
 
 TEST_CASE("Downsampling matches riptide", "[parity][downsample]") {
-  const auto in = load_ref("downsample_in").as<float>();
-  const auto factors = meta()["downsample_factors"];
-  for (std::size_t i = 0; i < factors.size(); ++i) {
+  const auto in = LoadRef("downsample_in").As<float>();
+  const auto factors = Meta()["downsample_factors"];
+  for (size_t i = 0; i < factors.size(); ++i) {
     const double f = factors[i];
     DYNAMIC_SECTION("factor " << f) {
-      const auto expected = load_ref("downsample_out_" + std::to_string(i)).as<float>();
-      std::vector<float> out(og::downsampled_size(in.size(), f));
-      og::downsample(in.data(), in.size(), f, out.data());
-      require_close(out, expected, 1e-5, 1e-5);  // float32 sums of up to ~1000 samples
+      const auto expected = LoadRef("downsample_out_" + std::to_string(i)).As<float>();
+      std::vector<float> out(origami::DownsampledSize(in.size(), f));
+      origami::Downsample(in.data(), in.size(), f, out.data());
+      RequireClose(out, expected, 1e-5, 1e-5);  // float32 sums of up to ~1000 samples
     }
   }
 }
 
 TEST_CASE("Running medians match riptide", "[parity][rmed]") {
-  const auto m = meta();
-  const auto in = load_ref("rmed_in").as<float>();
-  for (const std::size_t w : m["rmed_widths"]) {
+  const auto m = Meta();
+  const auto in = LoadRef("rmed_in").As<float>();
+  for (const size_t w : m["rmed_widths"]) {
     DYNAMIC_SECTION("exact, width " << w) {
-      const auto expected = load_ref("rmed_out_" + std::to_string(w)).as<float>();
+      const auto expected = LoadRef("rmed_out_" + std::to_string(w)).As<float>();
       std::vector<float> out(in.size());
-      og::running_median(in, w, out);
-      require_close(out, expected, 0.0, 0.0);  // medians are exact
+      origami::RunningMedian(in, w, out);
+      RequireClose(out, expected, 0.0, 0.0);  // medians are exact
     }
   }
-  const auto y = load_ref("fast_rmed_in").as<float>();
+  const auto y = LoadRef("fast_rmed_in").As<float>();
   const auto params = m["fast_rmed_params"];
-  for (std::size_t i = 0; i < params.size(); ++i) {
-    const std::size_t w = params[i][0], minpts = params[i][1];
+  for (size_t i = 0; i < params.size(); ++i) {
+    const size_t w = params[i][0], minpts = params[i][1];
     DYNAMIC_SECTION("fast, width " << w << ", minpts " << minpts) {
-      const auto expected = load_ref("fast_rmed_out_" + std::to_string(i)).data;
-      require_close(og::fast_running_median(y, w, minpts), expected, 1e-5, 1e-5);
+      const auto expected = LoadRef("fast_rmed_out_" + std::to_string(i)).data;
+      RequireClose(origami::FastRunningMedian(y, w, minpts), expected, 1e-5, 1e-5);
     }
   }
 }
 
 TEST_CASE("Dereddening, periodogram, peaks and folding match riptide", "[parity][search]") {
-  const auto m = meta()["search"];
+  const auto m = Meta()["search"];
   const double tsamp = m["tsamp"];
-  auto data = load_ref("search_raw").as<float>();
-  og::deredden(data, tsamp, m["rmed_width"], m["rmed_minpts"]);
-  og::normalise(data);
-  const auto normalised = load_ref("search_normalised").as<float>();
-  require_close(data, normalised, 1e-4, 1e-4);
+  auto data = LoadRef("search_raw").As<float>();
+  origami::Deredden(data, tsamp, m["rmed_width"], m["rmed_minpts"]);
+  origami::Normalise(data);
+  const auto normalised = LoadRef("search_normalised").As<float>();
+  RequireClose(data, normalised, 1e-4, 1e-4);
   // Continue from riptide's normalised series, to compare the later stages in isolation
   data = normalised;
 
   const auto ranges = m["ranges"];
-  for (std::size_t i = 0; i < ranges.size(); ++i) {
+  for (size_t i = 0; i < ranges.size(); ++i) {
     DYNAMIC_SECTION("range " << i) {
-      og::SearchParams sp;
+      origami::SearchParams sp;
       sp.period_min = ranges[i]["period_min"];
       sp.period_max = ranges[i]["period_max"];
       sp.bins_min = ranges[i]["bins_min"];
       sp.bins_max = ranges[i]["bins_max"];
       const std::string tag = "pgram_" + std::to_string(i);
       for (const int nthreads : {1, 4}) {
-        og::Periodogram pg = og::periodogram(data, tsamp, sp, nthreads);
+        origami::Periodogram pg = origami::ComputePeriodogram(data, tsamp, sp, nthreads);
         pg.dm = m["dm"];
-        require_close(pg.widths, load_ref(tag + "_widths").data, 0.0, 0.0);
-        require_close(pg.periods, load_ref(tag + "_periods").data, 1e-12, 0.0);
-        require_close(pg.foldbins, load_ref(tag + "_foldbins").data, 0.0, 0.0);
-        require_close(pg.snrs, load_ref(tag + "_snrs").data, 1e-4, 1e-4);
+        RequireClose(pg.widths, LoadRef(tag + "_widths").data, 0.0, 0.0);
+        RequireClose(pg.periods, LoadRef(tag + "_periods").data, 1e-12, 0.0);
+        RequireClose(pg.foldbins, LoadRef(tag + "_foldbins").data, 0.0, 0.0);
+        RequireClose(pg.snrs, LoadRef(tag + "_snrs").data, 1e-4, 1e-4);
 
-        og::PeakParams pp;
+        origami::PeakParams pp;
         pp.smin = m["smin"];
-        const auto peaks = og::find_peaks(pg, pp);
-        const auto expected = load_ref("peaks_" + std::to_string(i));
+        const auto peaks = origami::FindPeaks(pg, pp);
+        const auto expected = LoadRef("peaks_" + std::to_string(i));
         REQUIRE(peaks.size() == expected.shape[0]);
-        for (std::size_t k = 0; k < peaks.size(); ++k) {
+        for (size_t k = 0; k < peaks.size(); ++k) {
           const double* e = expected.data.data() + 8 * k;
           INFO("peak " << k);
-          CHECK(peaks[k].ip == static_cast<std::size_t>(e[5]));
-          CHECK(peaks[k].iw == static_cast<std::size_t>(e[4]));
-          CHECK(peaks[k].width == static_cast<std::size_t>(e[2]));
+          CHECK(peaks[k].ip == static_cast<size_t>(e[5]));
+          CHECK(peaks[k].iw == static_cast<size_t>(e[4]));
+          CHECK(peaks[k].width == static_cast<size_t>(e[2]));
           CHECK(std::abs(peaks[k].period - e[0]) <= 1e-12 * e[0]);
           CHECK(std::abs(peaks[k].snr - e[6]) <= 1e-4 * std::abs(e[6]));
           CHECK(peaks[k].dm == e[7]);
@@ -129,95 +129,102 @@ TEST_CASE("Dereddening, periodogram, peaks and folding match riptide", "[parity]
     struct Case {
       std::string name;
       double period;
-      std::size_t bins;
-      std::optional<std::size_t> subints;
+      size_t bins;
+      std::optional<size_t> subints;
     };
     for (const Case& c : {Case{"32", 1.1, 512, 32}, Case{"1", 1.1, 512, 1},
                           Case{"all", 1.1, 512, std::nullopt}, Case{"9_256", 0.731, 256, 9}}) {
-      const auto expected = load_ref("fold_" + c.name);
-      const og::Folded f = og::fold(data, tsamp, c.period, c.bins, c.subints);
+      const auto expected = LoadRef("fold_" + c.name);
+      const origami::Folded f = origami::Fold(data, tsamp, c.period, c.bins, c.subints);
       INFO("fold " << c.name);
       REQUIRE(f.data.size() == expected.size());
-      require_close(f.data, expected.data, 1e-4, 1e-4);
+      RequireClose(f.data, expected.data, 1e-4, 1e-4);
     }
   }
 }
 
 TEST_CASE("cluster1d matches riptide", "[parity][cluster]") {
-  const auto x = load_ref("cluster_x").data;
-  const auto labels = load_ref("cluster_labels").data;
-  const auto clusters = og::cluster1d(x, meta()["cluster_r"]);
+  const auto x = LoadRef("cluster_x").data;
+  const auto labels = LoadRef("cluster_labels").data;
+  const auto clusters = origami::Cluster1d(x, Meta()["cluster_r"]);
   std::vector<double> got(x.size(), -1);
-  for (std::size_t k = 0; k < clusters.size(); ++k)
-    for (const std::size_t i : clusters[k]) got[i] = static_cast<double>(k);
-  require_close(got, labels, 0.0, 0.0);
+  for (size_t k = 0; k < clusters.size(); ++k)
+    for (const size_t i : clusters[k]) got[i] = static_cast<double>(k);
+  RequireClose(got, labels, 0.0, 0.0);
 }
 
 TEST_CASE("Harmonic testing matches riptide", "[parity][harmonics]") {
   SECTION("limit_denominator") {
-    const auto xs = load_ref("limden_x").data;
-    const auto out = load_ref("limden_out").data;
-    for (std::size_t i = 0; i < xs.size(); ++i) {
-      const og::Fraction f = og::limit_denominator(xs[i], 100);
+    const auto xs = LoadRef("limden_x").data;
+    const auto out = LoadRef("limden_out").data;
+    for (size_t i = 0; i < xs.size(); ++i) {
+      const origami::Fraction f = origami::LimitDenominator(xs[i], 100);
       INFO("x = " << xs[i]);
-      CHECK(f.num == static_cast<std::int64_t>(out[2 * i]));
-      CHECK(f.den == static_cast<std::int64_t>(out[2 * i + 1]));
+      CHECK(f.num == static_cast<int64_t>(out[2 * i]));
+      CHECK(f.den == static_cast<int64_t>(out[2 * i + 1]));
     }
   }
   SECTION("htest") {
-    const auto h = meta()["htest"];
-    og::HarmonicParams params;
+    const auto h = Meta()["htest"];
+    origami::HarmonicParams params;
     params.denom_max = h["denom_max"];
-    const auto in = load_ref("htest_in").data;
-    const auto out = load_ref("htest_out").data;
-    const std::size_t n = in.size() / 8;
-    for (std::size_t i = 0; i < n; ++i) {
+    const auto in = LoadRef("htest_in").data;
+    const auto out = LoadRef("htest_out").data;
+    const size_t n = in.size() / 8;
+    for (size_t i = 0; i < n; ++i) {
       const double* r = in.data() + 8 * i;
-      og::Peak F, H;
-      F.freq = r[0], F.ducy = r[1], F.snr = r[2], F.dm = r[3];
-      H.freq = r[4], H.ducy = r[5], H.snr = r[6], H.dm = r[7];
-      const auto t = og::htest(F, H, h["tobs"], h["fmin"], h["fmax"], params);
+      origami::Peak fund;
+      origami::Peak harm;
+      fund.freq = r[0];
+      fund.ducy = r[1];
+      fund.snr = r[2];
+      fund.dm = r[3];
+      harm.freq = r[4];
+      harm.ducy = r[5];
+      harm.snr = r[6];
+      harm.dm = r[7];
+      const auto t = origami::TestHarmonic(fund, harm, h["tobs"], h["fmin"], h["fmax"], params);
       INFO("pair " << i);
       CHECK(t.related == (out[3 * i] != 0));
-      CHECK(t.fraction.num == static_cast<std::int64_t>(out[3 * i + 1]));
-      CHECK(t.fraction.den == static_cast<std::int64_t>(out[3 * i + 2]));
+      CHECK(t.fraction.num == static_cast<int64_t>(out[3 * i + 1]));
+      CHECK(t.fraction.den == static_cast<int64_t>(out[3 * i + 2]));
     }
   }
 }
 
 TEST_CASE("DM trial selection matches riptide", "[parity][dmselect]") {
-  const auto trials = load_ref("selectdms_trials").data;
-  const auto cases = meta()["selectdms_cases"];
-  for (std::size_t i = 0; i < cases.size(); ++i) {
+  const auto trials = LoadRef("selectdms_trials").data;
+  const auto cases = Meta()["selectdms_cases"];
+  for (size_t i = 0; i < cases.size(); ++i) {
     const auto& c = cases[i];
-    const auto got = og::select_dms(trials, c[0], c[1], c[2], c[3], c[4], c[5]);
-    require_close(got, load_ref("selectdms_out_" + std::to_string(i)).data, 0.0, 0.0);
+    const auto got = origami::SelectDms(trials, c[0], c[1], c[2], c[3], c[4], c[5]);
+    RequireClose(got, LoadRef("selectdms_out_" + std::to_string(i)).data, 0.0, 0.0);
   }
 }
 
 TEST_CASE("PRESTO reader matches riptide on riptide's fixtures", "[parity][presto]") {
   for (const std::string name : {"radio", "radio_breaks", "xray"}) {
     DYNAMIC_SECTION(name) {
-      const auto ts = og::presto::load(test::data("riptide/fake_presto_" + name + ".inf"));
+      const auto ts = origami::presto::Load(test::DataPath("riptide/fake_presto_" + name + ".inf"));
       REQUIRE(ts.nsamp() == 16);
       REQUIRE(ts.tsamp == 64e-6);
-      for (std::size_t i = 0; i < 16; ++i) CHECK(ts.data[i] == static_cast<float>(i));
+      for (size_t i = 0; i < 16; ++i) CHECK(ts.data[i] == static_cast<float>(i));
     }
   }
   SECTION("metadata") {
-    const auto fname = test::data("riptide/fake_presto_radio_breaks.inf");
+    const auto fname = test::DataPath("riptide/fake_presto_radio_breaks.inf");
     const auto inf = priwo::presto::readinf(fname);
     CHECK(inf.has_breaks());
     REQUIRE(inf.onoff.size() == 2);
-    CHECK(inf.onoff[0] == std::pair<std::uint64_t, std::uint64_t>{0, 14});
-    CHECK(inf.onoff[1] == std::pair<std::uint64_t, std::uint64_t>{15, 15});
+    CHECK(inf.onoff[0] == std::pair<uint64_t, uint64_t>{0, 14});
+    CHECK(inf.onoff[1] == std::pair<uint64_t, uint64_t>{15, 15});
     CHECK(inf.dm == 42.42);
     CHECK(inf.num_chan == 1024);
-    const auto md = og::presto::metadata(inf, fname);
+    const auto md = origami::presto::GetMetadata(inf, fname);
     CHECK(md.dec_deg < 0);  // "-00:00:01" is negative
     CHECK(md.fmin == 1182.1953125);
     CHECK(md.fmax == 1182.1953125 + 1024 * 0.390625);
-    const auto x = priwo::presto::readinf(test::data("riptide/fake_presto_xray.inf"));
+    const auto x = priwo::presto::readinf(test::DataPath("riptide/fake_presto_xray.inf"));
     CHECK(x.band == "X-ray");
   }
 }

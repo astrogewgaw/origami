@@ -5,46 +5,46 @@
 
 #include "origami/kernels.h"
 
-namespace og {
+namespace origami {
 
-  std::size_t snratio_scratch_size(std::size_t n, std::span<const std::size_t> widths) {
-    const std::size_t wmax = widths.empty() ? 0 : *std::max_element(widths.begin(), widths.end());
+  size_t SnRatioScratchSize(size_t n, std::span<const size_t> widths) {
+    const size_t wmax = widths.empty() ? 0 : *std::max_element(widths.begin(), widths.end());
     return n + wmax;
   }
 
-  void snratio(float* __restrict__ snrs, const float* __restrict__ X, std::size_t N,
-               std::span<const std::size_t> widths, float stdnoise, float* __restrict__ scratch) {
-    const std::size_t wmax = *std::max_element(widths.begin(), widths.end());
+  void SnRatio(float* __restrict__ snrs, const float* __restrict__ profile, size_t nbins,
+               std::span<const size_t> widths, float stdnoise, float* __restrict__ scratch) {
+    const size_t wmax = *std::max_element(widths.begin(), widths.end());
     float* cps = scratch;
-    circular_prefix_sum(X, N, N + wmax, cps);
-    const float sum = cps[N - 1];
-    for (std::size_t iw = 0; iw < widths.size(); ++iw) {
-      const std::size_t W = widths[iw];
-      // Height (+H) and baseline (-B) of a boxcar with zero mean and unit square sum
-      const float H = std::sqrt((N - W) / float(N * W));
-      const float B = W / float(N - W) * H;
-      const float D = diff_max(cps + W, cps, N);
-      snrs[iw] = ((H + B) * D - B * sum) / stdnoise;
+    CircularPrefixSum(profile, nbins, nbins + wmax, cps);
+    const float sum = cps[nbins - 1];
+    for (size_t iw = 0; iw < widths.size(); ++iw) {
+      const size_t width = widths[iw];
+      // Height (+height) and baseline (-base) of a boxcar with zero mean and unit square sum
+      const float height = std::sqrt((nbins - width) / float(nbins * width));
+      const float base = width / float(nbins - width) * height;
+      const float dmax = DiffMax(cps + width, cps, nbins);
+      snrs[iw] = ((height + base) * dmax - base * sum) / stdnoise;
     }
   }
 
-  void snrblock(float* __restrict__ snrs, ConstBlock block, std::span<const std::size_t> widths,
+  void SnRatioBlock(float* __restrict__ snrs, ConstBlock block, std::span<const size_t> widths,
                 float stdnoise, float* __restrict__ scratch) {
-    for (std::size_t ii = 0; ii < block.rows; ++ii) {
-      snratio(snrs, block.torow(ii), block.cols, widths, stdnoise, scratch);
+    for (size_t ii = 0; ii < block.rows; ++ii) {
+      SnRatio(snrs, block.Row(ii), block.cols, widths, stdnoise, scratch);
       snrs += widths.size();
     }
   }
 
-  std::vector<std::size_t> width_trials(std::size_t nbins, double ducy_max, double wtsp) {
-    std::vector<std::size_t> widths;
-    const auto wmax = static_cast<std::size_t>(std::max(1.0, ducy_max * nbins));
-    std::size_t w = 1;
+  std::vector<size_t> WidthTrials(size_t nbins, double ducy_max, double wtsp) {
+    std::vector<size_t> widths;
+    const auto wmax = static_cast<size_t>(std::max(1.0, ducy_max * nbins));
+    size_t w = 1;
     while (w <= wmax) {
       widths.push_back(w);
-      w = static_cast<std::size_t>(std::max(double(w + 1), wtsp * w));
+      w = static_cast<size_t>(std::max(double(w + 1), wtsp * w));
     }
     return widths;
   }
 
-}  // namespace og
+}  // namespace origami

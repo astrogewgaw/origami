@@ -5,10 +5,10 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace og {
+namespace origami {
 
-  double parse_sexagesimal(const std::string& s) {
-    std::size_t start = s.find_first_not_of(" \t");
+  double ParseSexagesimal(const std::string& s) {
+    size_t start = s.find_first_not_of(" \t");
     if (start == std::string::npos) throw std::invalid_argument("empty coordinate string");
     double sign = 1.0;
     if (s[start] == '-' || s[start] == '+') {
@@ -28,7 +28,7 @@ namespace og {
     return sign * value;
   }
 
-  double parse_sigproc_coord(double x) {
+  double ParseSigprocCoord(double x) {
     const double sign = x < 0 ? -1.0 : 1.0;
     double a = std::abs(x);
     const double hh = std::floor(a / 10000.0);
@@ -38,7 +38,7 @@ namespace og {
     return sign * (hh + mm / 60.0 + ss / 3600.0);
   }
 
-  double galactic_latitude(double ra_deg, double dec_deg) {
+  double GalacticLatitude(double ra_deg, double dec_deg) {
     // ICRS to Galactic rotation matrix (Hipparcos / astropy convention); third row only
     constexpr double r20 = -0.4838350155487132, r21 = 0.7469822444972189, r22 = 0.4559837761750669;
     constexpr double deg = std::numbers::pi / 180.0;
@@ -49,4 +49,4 @@ namespace og {
     return std::asin(r20 * x + r21 * y + r22 * z) / deg;
   }
 
-}  // namespace og
+}  // namespace origami

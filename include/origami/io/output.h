@@ -8,20 +8,20 @@
 #include "origami/harmonics.h"
 #include "origami/peaks.h"
 
-namespace og::output {
+namespace origami::output {
 
-  /* peaks.csv: period, freq, dm, width, ducy, snr (same columns as riptide). */
-  void write_peaks_csv(const std::string& fname, const std::vector<Peak>& peaks);
+  // peaks.csv: period, freq, dm, width, ducy, snr (same columns as riptide).
+  void WritePeaksCsv(const std::string& fname, const std::vector<Peak>& peaks);
 
-  /* clusters.csv, sorted by decreasing S/N (same columns as riptide). */
-  void write_clusters_csv(const std::string& fname, const std::vector<PeakCluster>& clusters);
+  // clusters.csv, sorted by decreasing S/N (same columns as riptide).
+  void WriteClustersCsv(const std::string& fname, const std::vector<PeakCluster>& clusters);
 
-  /* candidates.csv: the parameters of every candidate. */
-  void write_candidates_csv(const std::string& fname, const std::vector<Candidate>& cands);
+  // candidates.csv: the parameters of every candidate.
+  void WriteCandidatesCsv(const std::string& fname, const std::vector<Candidate>& cands);
 
-  /* candidate_NNNN.json: parameters, metadata, peaks, sub-integrations and profile. */
-  void write_candidate_json(const std::string& fname, const Candidate& cand);
+  // candidate_NNNN.json: parameters, metadata, peaks, sub-integrations and profile.
+  void WriteCandidateJson(const std::string& fname, const Candidate& cand);
 
-}  // namespace og::output
+}  // namespace origami::output
 
 #endif  // ORIGAMI_IO_OUTPUT_H_

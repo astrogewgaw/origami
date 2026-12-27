@@ -7,9 +7,9 @@
 #include "origami/peaks.h"
 #include "origami/timeseries.h"
 
-namespace og {
+namespace origami {
 
-  /* Final data product: a folded signal and the peaks it was built from. */
+  // Final data product: a folded signal and the peaks it was built from.
   struct Candidate {
     Peak params;              // the highest S/N peak of its cluster
     Metadata tsmeta;          // metadata of the DM trial it was folded from
@@ -17,6 +17,6 @@ namespace og {
     Folded subints;           // folded sub-integrations
   };
 
-}  // namespace og
+}  // namespace origami
 
 #endif  // ORIGAMI_CANDIDATE_H_

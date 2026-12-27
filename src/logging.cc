@@ -6,9 +6,9 @@
 #include <memory>
 #include <vector>
 
-namespace og::log {
+namespace origami {
 
-  void setup(const std::string& level, const std::string& logfile) {
+  void SetUpLogging(const std::string& level, const std::string& logfile) {
     std::vector<spdlog::sink_ptr> sinks;
     sinks.push_back(std::make_shared<spdlog::sinks::stderr_color_sink_mt>());
     if (!logfile.empty())
@@ -19,12 +19,12 @@ namespace og::log {
     spdlog::set_default_logger(logger);
   }
 
-  Timer::Timer(std::string name) : name(std::move(name)), start(std::chrono::steady_clock::now()) {}
+  ScopedTimer::ScopedTimer(std::string name) : name(std::move(name)), start(std::chrono::steady_clock::now()) {}
 
-  double Timer::elapsed() const {
+  double ScopedTimer::Elapsed() const {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   }
 
-  Timer::~Timer() { spdlog::debug("{} took {:.3f} s", name, elapsed()); }
+  ScopedTimer::~ScopedTimer() { spdlog::debug("{} took {:.3f} s", name, Elapsed()); }
 
-}  // namespace og::log
+}  // namespace origami

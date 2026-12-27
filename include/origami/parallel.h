@@ -4,16 +4,14 @@
 #include <exception>
 #include <mutex>
 
-namespace og {
+namespace origami {
 
-  /*
-   * Exceptions must not escape an OpenMP parallel region (that calls std::terminate). Run the
-   * body of each iteration through run(), and call rethrow() after the region: it rethrows the
-   * first exception thrown by any iteration.
-   */
+  // Exceptions must not escape an OpenMP parallel region (that calls std::terminate). Run the
+  // body of each iteration through Run(), and call Rethrow() after the region: it rethrows the
+  // first exception thrown by any iteration.
   class ExceptionCollector {
   public:
-    template <typename F> void run(F&& body) noexcept {
+    template <typename F> void Run(F&& body) noexcept {
       try {
         body();
       } catch (...) {
@@ -21,7 +19,7 @@ namespace og {
         if (!first) first = std::current_exception();
       }
     }
-    void rethrow() const {
+    void Rethrow() const {
       if (first) std::rethrow_exception(first);
     }
 
@@ -30,6 +28,6 @@ namespace og {
     std::exception_ptr first;
   };
 
-}  // namespace og
+}  // namespace origami
 
 #endif  // ORIGAMI_PARALLEL_H_

@@ -7,13 +7,13 @@
 #include "origami/harmonics.h"
 #include "origami/logging.h"
 
-namespace og {
+namespace origami {
 
-  std::vector<double> select_dms(std::vector<double> trial_dms, double dm_start, double dm_end,
-                                 double fmin, double fmax, std::size_t nchans, double wmin) {
+  std::vector<double> SelectDms(std::vector<double> trial_dms, double dm_start, double dm_end,
+                                 double fmin, double fmax, size_t nchans, double wmin) {
     std::erase_if(trial_dms, [&](double dm) { return !(dm >= dm_start && dm <= dm_end); });
     std::sort(trial_dms.begin(), trial_dms.end());
-    const std::size_t n = trial_dms.size();
+    const size_t n = trial_dms.size();
     if (n == 0)
       throw std::invalid_argument("no trial DMs between " + std::to_string(dm_start) + " and "
                                   + std::to_string(dm_end));
@@ -24,22 +24,22 @@ namespace og {
     const double ksmear
         = kDispersionConstant * (std::pow(fmid - cw / 2, -2) - std::pow(fmid + cw / 2, -2));
     std::vector<double> radii(n);
-    for (std::size_t i = 0; i < n; ++i) radii[i] = std::max(wmin, ksmear * trial_dms[i]) / kdisp;
+    for (size_t i = 0; i < n; ++i) radii[i] = std::max(wmin, ksmear * trial_dms[i]) / kdisp;
 
-    auto dm_gap = [&](std::size_t i, std::size_t j) {
+    auto dm_gap = [&](size_t i, size_t j) {
       return (trial_dms[j] - radii[j]) - (trial_dms[i] + radii[i]);
     };
-    auto largest_in_range = [&](std::size_t i) {
-      std::size_t j = i;
+    auto largest_in_range = [&](size_t i) {
+      size_t j = i;
       for (; j < n; ++j)
         if (dm_gap(i, j) > 0) return std::max(j - 1, i + 1);
       return std::max(n - 1, i + 1);
     };
 
-    std::size_t icur = 0;
+    size_t icur = 0;
     std::vector<double> selected{trial_dms[icur]};
     while (true) {
-      const std::size_t inext = largest_in_range(icur);
+      const size_t inext = largest_in_range(icur);
       if (inext >= n) break;
       if (inext == icur + 1 && dm_gap(icur, inext) > 0)
         spdlog::warn(
@@ -52,4 +52,4 @@ namespace og {
     return selected;
   }
 
-}  // namespace og
+}  // namespace origami

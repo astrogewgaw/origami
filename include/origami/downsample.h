@@ -3,22 +3,20 @@
 
 #include <cstddef>
 
-namespace og {
+namespace origami {
 
-  /* Number of output samples after downsampling n samples by a real factor f. */
-  std::size_t downsampled_size(std::size_t n, double f);
+  // Number of output samples after downsampling n samples by a real factor f.
+  size_t DownsampledSize(size_t n, double f);
 
-  /* Variance of unit-variance white noise after downsampling n samples by factor f. */
-  double downsampled_variance(std::size_t n, double f);
+  // Variance of unit-variance white noise after downsampling n samples by factor f.
+  double DownsampledVariance(size_t n, double f);
 
-  /*
-   * Downsample by a real-valued factor 1 < f <= size, adding together consecutive samples
-   * and fractions of samples (riptide's algorithm). out must hold downsampled_size(size, f)
-   * floats. Throws std::invalid_argument for an invalid factor.
-   */
-  void downsample(const float* __restrict__ in, std::size_t size, double f,
+  // Downsample by a real-valued factor 1 < f <= size, adding together consecutive samples
+  // and fractions of samples (riptide's algorithm). out must hold DownsampledSize(size, f)
+  // floats. Throws std::invalid_argument for an invalid factor.
+  void Downsample(const float* __restrict__ in, size_t size, double f,
                   float* __restrict__ out);
 
-}  // namespace og
+}  // namespace origami
 
 #endif  // ORIGAMI_DOWNSAMPLE_H_

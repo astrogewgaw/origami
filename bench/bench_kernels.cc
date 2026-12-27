@@ -19,9 +19,9 @@
 
 namespace {
   // Config A's search ranges (riptide's tests/pipeline_config_A.yml)
-  og::Config config_a() {
-    og::Config c;
-    og::SearchRange medium, slow;
+  origami::Config ConfigA() {
+    origami::Config c;
+    origami::SearchRange medium, slow;
     medium.ffa_search = {0.5, 4.0, 480, 520, 0.2, 1.5};
     medium.find_peaks.smin = 7.0;
     slow.ffa_search = {4.0, 120.0, 960, 1040, 0.2, 1.5};
@@ -37,12 +37,12 @@ int main(int argc, char* argv[]) {
     return 1;
   }
   const std::string kernel = argv[1];
-  const og::npy::Array arr = og::npy::load(argv[2]);
+  const origami::npy::Array arr = origami::npy::Load(argv[2]);
   const double tsamp = std::atof(argv[3]);
   const int repeats = std::atoi(argv[4]);
   const int threads = argc > 5 ? std::atoi(argv[5]) : 1;
-  const std::vector<float> input = arr.as<float>();
-  const og::Config cfg = config_a();
+  const std::vector<float> input = arr.As<float>();
+  const origami::Config cfg = ConfigA();
 
   // Output buffers are allocated once, outside the timed region
   std::vector<float> temp(input.size()), out(input.size());
@@ -52,14 +52,14 @@ int main(int argc, char* argv[]) {
     std::vector<float> data = input;
     const auto t0 = std::chrono::steady_clock::now();
     if (kernel == "ffa") {
-      const std::size_t m = arr.shape.at(0), p = arr.shape.at(1);
-      og::ffa_transform(data.data(), m, p, temp.data(), out.data());
+      const size_t m = arr.shape.at(0), p = arr.shape.at(1);
+      origami::FfaTransform(data.data(), m, p, temp.data(), out.data());
     } else if (kernel == "periodogram") {
-      for (const auto& rng : cfg.ranges) og::periodogram(data, tsamp, rng.ffa_search, threads);
+      for (const auto& rng : cfg.ranges) origami::ComputePeriodogram(data, tsamp, rng.ffa_search, threads);
     } else if (kernel == "running_median") {
-      og::running_median(data, 101, out);
+      origami::RunningMedian(data, 101, out);
     } else if (kernel == "search") {
-      og::search_timeseries(data, tsamp, 0.0, cfg, threads);
+      origami::SearchTimeSeries(data, tsamp, 0.0, cfg, threads);
     } else {
       std::fprintf(stderr, "unknown kernel %s\n", kernel.c_str());
       return 1;
@@ -67,7 +67,7 @@ int main(int argc, char* argv[]) {
     times.push_back(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
   }
   std::printf("{\"kernel\": \"%s\", \"times\": [", kernel.c_str());
-  for (std::size_t i = 0; i < times.size(); ++i) std::printf(i ? ", %.9f" : "%.9f", times[i]);
+  for (size_t i = 0; i < times.size(); ++i) std::printf(i ? ", %.9f" : "%.9f", times[i]);
   std::printf("]}\n");
   return 0;
 }

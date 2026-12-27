@@ -5,18 +5,16 @@
 
 #include "origami/blocks.h"
 
-namespace og {
+namespace origami {
 
-  /*
-   * FFA transform of a (rows x cols) block, as implemented in riptide. temp and out must
-   * both have the same shape as the input; the result is written to out.
-   */
-  void ffa_transform(ConstBlock input, Block temp, Block out);
+  // FFA transform of a (rows x cols) block, as implemented in riptide. temp and out must
+  // both have the same shape as the input; the result is written to out.
+  void FfaTransform(ConstBlock input, Block temp, Block out);
 
-  /* Convenience overload working on raw row-major buffers of rows * cols floats. */
-  void ffa_transform(const float* input, std::size_t rows, std::size_t cols, float* temp,
+  // Convenience overload working on raw row-major buffers of rows * cols floats.
+  void FfaTransform(const float* input, size_t rows, size_t cols, float* temp,
                      float* out);
 
-}  // namespace og
+}  // namespace origami
 
 #endif  // ORIGAMI_FFA_H_

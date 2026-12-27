@@ -3,27 +3,25 @@
 
 #include <cstddef>
 
-namespace og {
+namespace origami {
 
-  /* z = x + y */
-  void add(const float* __restrict__ x, const float* __restrict__ y, std::size_t n,
+  // z = x + y
+  void Add(const float* __restrict__ x, const float* __restrict__ y, size_t n,
            float* __restrict__ z);
 
-  /* z = x + roll(y, -shift), i.e. z[i] = x[i] + y[(i + shift) % n]. */
-  void fused_rollback_add(const float* __restrict__ x, const float* __restrict__ y, std::size_t n,
-                          std::size_t shift, float* __restrict__ z);
+  // z = x + roll(y, -shift), i.e. z[i] = x[i] + y[(i + shift) % n].
+  void FusedRollbackAdd(const float* __restrict__ x, const float* __restrict__ y, size_t n,
+                          size_t shift, float* __restrict__ z);
 
-  /* max_i (x[i] - y[i]) */
-  float diff_max(const float* __restrict__ x, const float* __restrict__ y, std::size_t n);
+  // max_i (x[i] - y[i])
+  float DiffMax(const float* __restrict__ x, const float* __restrict__ y, size_t n);
 
-  /*
-   * Prefix sum of x over nsum elements, as if x repeated circularly beyond its size.
-   * out must have capacity for nsum elements. A double accumulator is used for the
-   * first wrap, as in riptide.
-   */
-  void circular_prefix_sum(const float* __restrict__ x, std::size_t size, std::size_t nsum,
+  // Prefix sum of x over nsum elements, as if x repeated circularly beyond its size.
+  // out must have capacity for nsum elements. A double accumulator is used for the
+  // first wrap, as in riptide.
+  void CircularPrefixSum(const float* __restrict__ x, size_t size, size_t nsum,
                            float* __restrict__ out);
 
-}  // namespace og
+}  // namespace origami
 
 #endif  // ORIGAMI_KERNELS_H_

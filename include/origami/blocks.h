@@ -4,26 +4,26 @@
 #include <cstddef>
 #include <type_traits>
 
-namespace og {
+namespace origami {
 
-  /* Wraps a pointer to a contiguous, row-major two-dimensional array. */
+  // Wraps a pointer to a contiguous, row-major two-dimensional array.
   template <typename T> class BlockTemplate {
   public:
     T* const data;
-    const std::size_t rows;
-    const std::size_t cols;
+    const size_t rows;
+    const size_t cols;
 
   public:
-    BlockTemplate(T* data, std::size_t rows, std::size_t cols)
+    BlockTemplate(T* data, size_t rows, size_t cols)
         : data(data), rows(rows), cols(cols) {}
-    std::size_t nhead() const { return rows >> 1; }
-    T* torow(std::size_t irow) const { return data + irow * cols; }
-    BlockTemplate head() const { return BlockTemplate(data, nhead(), cols); }
-    BlockTemplate tail() const {
-      const std::size_t N = nhead();
-      return BlockTemplate(torow(N), rows - N, cols);
+    size_t nhead() const { return rows >> 1; }
+    T* Row(size_t irow) const { return data + irow * cols; }
+    BlockTemplate Head() const { return BlockTemplate(data, nhead(), cols); }
+    BlockTemplate Tail() const {
+      const size_t N = nhead();
+      return BlockTemplate(Row(N), rows - N, cols);
     }
-    BlockTemplate<std::add_const_t<T>> asconst() const {
+    BlockTemplate<std::add_const_t<T>> AsConst() const {
       return BlockTemplate<std::add_const_t<T>>(data, rows, cols);
     }
   };
@@ -31,6 +31,6 @@ namespace og {
   typedef BlockTemplate<float> Block;
   typedef BlockTemplate<const float> ConstBlock;
 
-}  // namespace og
+}  // namespace origami
 
 #endif  // ORIGAMI_BLOCKS_H_
