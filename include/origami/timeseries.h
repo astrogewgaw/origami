@@ -36,7 +36,7 @@ namespace origami {
   };
 
   // Subtract a running median of 'width' seconds, computed with FastRunningMedian()
-  // using at least 'minpts' points in the window (riptide's TimeSeries.Deredden()).
+  // using at least 'minpts' points in the window (riptide's TimeSeries.deredden()).
   void Deredden(std::span<float> data, double tsamp, double width, size_t minpts);
 
   // Normalise to zero mean and unit variance, using double precision statistics.

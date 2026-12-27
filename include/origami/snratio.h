@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "origami/blocks.h"
+#include "origami/port.h"
 
 namespace origami {
 
@@ -15,12 +16,12 @@ namespace origami {
   // Boxcar S/nbins of a single profile profile of nbins bins for every trial width, using a boxcar of
   // zero mean and unit square sum. scratch must hold SnRatioScratchSize(nbins, widths) floats;
   // snrs must hold widths.size() floats.
-  void SnRatio(float* __restrict__ snrs, const float* __restrict__ profile, size_t nbins,
-               std::span<const size_t> widths, float stdnoise, float* __restrict__ scratch);
+  void SnRatio(float* ORIGAMI_RESTRICT snrs, const float* ORIGAMI_RESTRICT profile, size_t nbins,
+               std::span<const size_t> widths, float stdnoise, float* ORIGAMI_RESTRICT scratch);
 
   // SnRatio() applied to every row of a block; snrs holds rows * widths.size() floats.
-  void SnRatioBlock(float* __restrict__ snrs, ConstBlock block, std::span<const size_t> widths,
-                float stdnoise, float* __restrict__ scratch);
+  void SnRatioBlock(float* ORIGAMI_RESTRICT snrs, ConstBlock block, std::span<const size_t> widths,
+                float stdnoise, float* ORIGAMI_RESTRICT scratch);
 
   // Boxcar width trials: 1, then w -> max(w + 1, floor(wtsp * w)), up to
   // max(1, floor(ducy_max * nbins)). This is riptide's generate_width_trials().

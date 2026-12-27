@@ -3,6 +3,8 @@
 
 #include <cstddef>
 
+#include "origami/port.h"
+
 namespace origami {
 
   // Number of output samples after downsampling n samples by a real factor f.
@@ -14,8 +16,8 @@ namespace origami {
   // Downsample by a real-valued factor 1 < f <= size, adding together consecutive samples
   // and fractions of samples (riptide's algorithm). out must hold DownsampledSize(size, f)
   // floats. Throws std::invalid_argument for an invalid factor.
-  void Downsample(const float* __restrict__ in, size_t size, double f,
-                  float* __restrict__ out);
+  void Downsample(const float* ORIGAMI_RESTRICT in, size_t size, double f,
+                  float* ORIGAMI_RESTRICT out);
 
 }  // namespace origami
 

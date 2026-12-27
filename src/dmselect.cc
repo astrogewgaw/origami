@@ -1,11 +1,12 @@
 #include "origami/dmselect.h"
 
+#include <spdlog/spdlog.h>
+
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
 #include "origami/harmonics.h"
-#include "origami/logging.h"
 
 namespace origami {
 

@@ -1,7 +1,9 @@
 #ifndef ORIGAMI_PIPELINE_H_
 #define ORIGAMI_PIPELINE_H_
 
+#include <cstddef>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -9,7 +11,7 @@
 #include "origami/config.h"
 #include "origami/harmonics.h"
 #include "origami/peaks.h"
-#include "origami/timeseries.h"
+#include "origami/source.h"
 
 namespace origami {
 
@@ -17,16 +19,12 @@ namespace origami {
   std::vector<Peak> SearchTimeSeries(std::span<float> data, double tsamp, double dm,
                                       const Config& config, int nthreads = 1);
 
-  // Source of dedispersed time series: either files, or a dedispersed filterbank.
-  class Source;
-
   // The end-to-end pipeline, following riptide's: search all selected DM trials, cluster the
   // peaks across DMs, flag harmonics, apply the candidate filters, fold candidates, and save
   // the data products.
   class Pipeline {
   public:
     Pipeline(Config config, int nthreads);
-    ~Pipeline();
 
     void Process(const std::vector<std::string>& files, const std::string& outdir);
 

@@ -20,7 +20,7 @@ namespace origami {
     double dm = 0.0;
   };
 
-  // Parameters of the peak detection (riptide's FindPeaks()).
+  // Parameters of the peak detection (riptide's find_peaks()).
   struct PeakParams {
     double smin = 6.0;
     double segwidth = 5.0;

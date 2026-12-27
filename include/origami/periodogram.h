@@ -35,7 +35,7 @@ namespace origami {
   size_t PeriodogramLength(size_t size, double tsamp, const SearchParams& params);
 
   // FFA periodogram of a time series normalised to zero mean and unit variance. This is
-  // riptide's ComputePeriodogram() with identical outputs. With nthreads > 1, the trial numbers of
+  // riptide's periodogram() with identical outputs. With nthreads > 1, the trial numbers of
   // phase bins within each downsampling level are processed in parallel.
   Periodogram ComputePeriodogram(std::span<const float> data, double tsamp, const SearchParams& params,
                           int nthreads = 1);

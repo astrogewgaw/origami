@@ -2,8 +2,10 @@
 
 #include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
+#include <spdlog/spdlog.h>
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace origami {
@@ -19,12 +21,12 @@ namespace origami {
     spdlog::set_default_logger(logger);
   }
 
-  ScopedTimer::ScopedTimer(std::string name) : name(std::move(name)), start(std::chrono::steady_clock::now()) {}
+  ScopedTimer::ScopedTimer(std::string name) : name_(std::move(name)), start_(std::chrono::steady_clock::now()) {}
 
   double ScopedTimer::Elapsed() const {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start_).count();
   }
 
-  ScopedTimer::~ScopedTimer() { spdlog::debug("{} took {:.3f} s", name, Elapsed()); }
+  ScopedTimer::~ScopedTimer() { spdlog::debug("{} took {:.3f} s", name_, Elapsed()); }
 
 }  // namespace origami

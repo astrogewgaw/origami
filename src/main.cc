@@ -38,7 +38,7 @@ int main(int argc, char* argv[]) {
       "▀███▀ ██ ██ ██ ▀███▀ ██▀██ ██   ██ ██ \n"
       "\n"
       "A fast FFA search pipeline for slow pulsars.\n"
-      "\e[1mCode: \e[4mhttps://github.com/astrogewgaw/origami.\e[m"};
+      "\x1b[1mCode: \x1b[4mhttps://github.com/astrogewgaw/origami.\x1b[m"};
   argv = app.ensure_utf8(argv);
   app.require_subcommand(1);
 

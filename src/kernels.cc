@@ -4,20 +4,20 @@
 
 namespace origami {
 
-  void Add(const float* __restrict__ x, const float* __restrict__ y, size_t n,
-           float* __restrict__ z) {
+  void Add(const float* ORIGAMI_RESTRICT x, const float* ORIGAMI_RESTRICT y, size_t n,
+           float* ORIGAMI_RESTRICT z) {
     for (size_t i = 0; i < n; ++i) z[i] = x[i] + y[i];
   }
 
-  void FusedRollbackAdd(const float* __restrict__ x, const float* __restrict__ y, size_t n,
-                          size_t shift, float* __restrict__ z) {
+  void FusedRollbackAdd(const float* ORIGAMI_RESTRICT x, const float* ORIGAMI_RESTRICT y, size_t n,
+                          size_t shift, float* ORIGAMI_RESTRICT z) {
     const size_t p = shift % n;
     const size_t q = n - p;
     Add(x, y + p, q, z);
     Add(x + q, y, p, z + q);
   }
 
-  float DiffMax(const float* __restrict__ x, const float* __restrict__ y, size_t n) {
+  float DiffMax(const float* ORIGAMI_RESTRICT x, const float* ORIGAMI_RESTRICT y, size_t n) {
     float dmax = x[0] - y[0];
     for (size_t i = 1; i < n; ++i) {
       const float d = x[i] - y[i];
@@ -26,8 +26,8 @@ namespace origami {
     return dmax;
   }
 
-  void CircularPrefixSum(const float* __restrict__ x, size_t size, size_t nsum,
-                           float* __restrict__ out) {
+  void CircularPrefixSum(const float* ORIGAMI_RESTRICT x, size_t size, size_t nsum,
+                           float* ORIGAMI_RESTRICT out) {
     double acc = 0.0;
     const size_t jmax = std::min(size, nsum);
     for (size_t j = 0; j < jmax; ++j) {

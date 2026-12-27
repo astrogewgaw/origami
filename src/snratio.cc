@@ -12,8 +12,8 @@ namespace origami {
     return n + wmax;
   }
 
-  void SnRatio(float* __restrict__ snrs, const float* __restrict__ profile, size_t nbins,
-               std::span<const size_t> widths, float stdnoise, float* __restrict__ scratch) {
+  void SnRatio(float* ORIGAMI_RESTRICT snrs, const float* ORIGAMI_RESTRICT profile, size_t nbins,
+               std::span<const size_t> widths, float stdnoise, float* ORIGAMI_RESTRICT scratch) {
     const size_t wmax = *std::max_element(widths.begin(), widths.end());
     float* cps = scratch;
     CircularPrefixSum(profile, nbins, nbins + wmax, cps);
@@ -28,8 +28,8 @@ namespace origami {
     }
   }
 
-  void SnRatioBlock(float* __restrict__ snrs, ConstBlock block, std::span<const size_t> widths,
-                float stdnoise, float* __restrict__ scratch) {
+  void SnRatioBlock(float* ORIGAMI_RESTRICT snrs, ConstBlock block, std::span<const size_t> widths,
+                float stdnoise, float* ORIGAMI_RESTRICT scratch) {
     for (size_t ii = 0; ii < block.rows; ++ii) {
       SnRatio(snrs, block.Row(ii), block.cols, widths, stdnoise, scratch);
       snrs += widths.size();

@@ -1,7 +1,5 @@
 #include "origami/periodogram.h"
 
-#include <omp.h>
-
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -93,7 +91,12 @@ namespace origami {
         if (scratch.size() < nscratch) scratch.resize(nscratch);
       }
     };
-    thread_local Workspace tls_workspace;
+
+    // The calling thread's buffers.
+    Workspace& ThreadWorkspace() {
+      thread_local Workspace workspace;
+      return workspace;
+    }
   }  // namespace
 
   size_t PeriodogramLength(size_t size, double tsamp, const SearchParams& params) {
@@ -127,14 +130,10 @@ namespace origami {
         input = dsbuf.data();
       }
       const double dsvar = DownsampledVariance(size, lvl.f);
-      const auto ntrials = static_cast<ptrdiff_t>(lvl.trials.size());
 
-      ExceptionCollector errors;
-#pragma omp parallel for num_threads(nthreads) schedule(dynamic) if (nthreads > 1)
-      for (ptrdiff_t it = 0; it < ntrials; ++it)
-        errors.Run([&] {
+      ParallelFor(lvl.trials.size(), nthreads, [&](size_t it) {
           const Trial& tr = lvl.trials[it];
-          Workspace& ws = tls_workspace;
+          Workspace& ws = ThreadWorkspace();
           ws.Reserve(tr.rows * tr.bins, SnRatioScratchSize(tr.bins, widths));
 
           const auto stdnoise = static_cast<float>(std::sqrt(tr.rows * dsvar));
@@ -147,8 +146,7 @@ namespace origami {
                 = lvl.tau * tr.bins * tr.bins / (tr.bins - s / (tr.rows - 1.0));
             pg.foldbins[tr.offset + s] = static_cast<uint32_t>(tr.bins);
           }
-        });
-      errors.Rethrow();
+      });
     }
     return pg;
   }

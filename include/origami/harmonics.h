@@ -34,7 +34,7 @@ namespace origami {
     Fraction fraction;  // harm.freq / fund.freq
   };
 
-  // Test whether harm is plausibly a harmonic of the fundamental fund (riptide's TestHarmonic()).
+  // Test whether 'harm' is plausibly a harmonic of the fundamental 'fund' (riptide's htest()).
   // fmin and fmax are the edges of the observing band in MHz.
   HarmonicTest TestHarmonic(const Peak& fund, const Peak& harm, double tobs, double fmin, double fmax,
                      const HarmonicParams& params);

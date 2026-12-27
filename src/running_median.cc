@@ -10,16 +10,16 @@ namespace origami {
     // Sorted window of fixed capacity, plus a ring buffer remembering insertion order.
     class SortedWindow {
     public:
-      explicit SortedWindow(size_t width) : width(width), ring(width), sorted() {
-        sorted.reserve(width);
+      explicit SortedWindow(size_t width) : width_(width), ring_(width) {
+        sorted_.reserve(width);
       }
 
       // Push a value, evicting the oldest one once the window is full.
       void Push(float val) {
-        if (sorted.size() == width) {
-          const float old = ring[pos];
-          auto it = std::lower_bound(sorted.begin(), sorted.end(), old);
-          auto ins = std::lower_bound(sorted.begin(), sorted.end(), val);
+        if (sorted_.size() == width_) {
+          const float old = ring_[pos_];
+          auto it = std::lower_bound(sorted_.begin(), sorted_.end(), old);
+          auto ins = std::lower_bound(sorted_.begin(), sorted_.end(), val);
           // Remove 'old' and insert 'val' with a single shift of the elements between them
           if (ins <= it) {
             std::move_backward(ins, it, it + 1);
@@ -29,19 +29,19 @@ namespace origami {
             *(ins - 1) = val;
           }
         } else {
-          sorted.insert(std::lower_bound(sorted.begin(), sorted.end(), val), val);
+          sorted_.insert(std::lower_bound(sorted_.begin(), sorted_.end(), val), val);
         }
-        ring[pos] = val;
-        pos = (pos + 1 == width) ? 0 : pos + 1;
+        ring_[pos_] = val;
+        pos_ = (pos_ + 1 == width_) ? 0 : pos_ + 1;
       }
 
-      float median() const { return sorted[width / 2]; }
+      float median() const { return sorted_[width_ / 2]; }
 
     private:
-      size_t width;
-      size_t pos = 0;
-      std::vector<float> ring;
-      std::vector<float> sorted;
+      size_t width_;
+      size_t pos_ = 0;
+      std::vector<float> ring_;
+      std::vector<float> sorted_;
     };
   }  // namespace
 

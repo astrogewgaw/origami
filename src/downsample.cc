@@ -19,8 +19,8 @@ namespace origami {
     return k - x + 2.0 / 3.0 * x * x;
   }
 
-  void Downsample(const float* __restrict__ in, size_t size, double f,
-                  float* __restrict__ out) {
+  void Downsample(const float* ORIGAMI_RESTRICT in, size_t size, double f,
+                  float* ORIGAMI_RESTRICT out) {
     if (!(f > 1.0 && f <= static_cast<double>(size)))
       throw std::invalid_argument("downsampling factor must verify: 1 < f <= size");
 

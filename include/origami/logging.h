@@ -1,8 +1,6 @@
 #ifndef ORIGAMI_LOGGING_H_
 #define ORIGAMI_LOGGING_H_
 
-#include <spdlog/spdlog.h>
-
 #include <chrono>
 #include <string>
 
@@ -20,8 +18,8 @@ namespace origami {
     double Elapsed() const;
 
   private:
-    std::string name;
-    std::chrono::steady_clock::time_point start;
+    std::string name_;
+    std::chrono::steady_clock::time_point start_;
   };
 
 }  // namespace origami

@@ -5,9 +5,9 @@
 #include <numeric>
 #include <stdexcept>
 
-namespace origami {
+#include "origami/port.h"
 
-  using i128 = __int128;
+namespace origami {
 
   Fraction LimitDenominator(double x, int64_t max_den) {
     if (!(std::isfinite(x) && x > 0)) throw std::invalid_argument("x must be finite and > 0");
@@ -18,7 +18,7 @@ namespace origami {
     const double frac = std::frexp(x, &exp);
     auto mant = static_cast<int64_t>(std::ldexp(frac, 53));
     exp -= 53;
-    i128 n = mant, d = 1;
+    int128 n = mant, d = 1;
     if (exp >= 0) {
       if (exp > 60) throw std::invalid_argument("x too large");
       n <<= exp;
@@ -29,27 +29,27 @@ namespace origami {
         --e;
       }
       if (e > 120) throw std::invalid_argument("x too small");
-      d = i128(1) << e;
+      d = int128(1) << e;
     }
-    const i128 num = n;
-    const i128 den = d;
+    const int128 num = n;
+    const int128 den = d;
     if (den <= max_den) return {static_cast<int64_t>(num), static_cast<int64_t>(den)};
 
-    i128 p0 = 0, q0 = 1, p1 = 1, q1 = 0;
+    int128 p0 = 0, q0 = 1, p1 = 1, q1 = 0;
     while (true) {
-      const i128 a = n / d;
-      const i128 q2 = q0 + a * q1;
+      const int128 a = n / d;
+      const int128 q2 = q0 + a * q1;
       if (q2 > max_den) break;
-      const i128 p2 = p0 + a * p1;
+      const int128 p2 = p0 + a * p1;
       p0 = p1;
       q0 = q1;
       p1 = p2;
       q1 = q2;
-      const i128 r = n - a * d;
+      const int128 r = n - a * d;
       n = d;
       d = r;
     }
-    const i128 k = (max_den - q0) / q1;
+    const int128 k = (max_den - q0) / q1;
     // Pick p1/q1 if 2 * d * (q0 + k * q1) <= den (CPython's criterion), else the other bound
     if (2 * d * (q0 + k * q1) <= den)
       return {static_cast<int64_t>(p1), static_cast<int64_t>(q1)};
