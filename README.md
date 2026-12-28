@@ -66,7 +66,8 @@ origami periodogram series.inf --period-min 0.5 --period-max 4 --bins-min 480 --
 The pipeline is configured with a `TOML` file, with the same sections and keys
 as `riptide`'s `YAML` configuration, plus a `[dedispersion]` section for
 filterbank data. See [`configs/example.toml`](configs/example.toml) for an
-example. `origami search` writes the same outputs as `riptide`:
+example. `origami search` writes the same outputs as `riptide`, into a directory
+that must not hold the results of another search:
 
 | File                  | Contents                                                                                 |
 | --------------------- | ---------------------------------------------------------------------------------------- |
@@ -82,17 +83,23 @@ A few things to keep in mind:
 
 - The DM trials to search are selected from the input files as `riptide` does.
 - A `*.dat` file must have as many samples as its `*.inf` file says, and a
-  `*.tim` file must not end in a partial sample. Either is an error.
+  `*.tim` file must not end in a partial sample. Either is an error, found
+  before the search starts. NaN or infinite samples are errors too.
+- `peaks.csv` is written as soon as the search is done, so that it survives a
+  failure in the later steps.
 - `*.tim` files do not have the band in them, so give `fmin`, `fmax` and `nchans`
   in the `[data]` section of the configuration.
 - Filterbank data is first time-scrunched to the resolution the search ranges
   need, then dedispersed over a DM grid from `dmt`'s S/N-loss rule. Long files
-  are dedispersed in batches of DM trials, which `max_memory_gb` controls.
+  are dedispersed in batches of DM trials that fit in `max_memory_gb`. Reading
+  the file takes up to about 200 MB more, and each thread also holds the time
+  series that it is working on.
 
 It differs from `riptide` in a few ways:
 
 - The configuration is in `TOML`, not `YAML`.
 - Candidate plots are not produced.
+- The `CSV` files are written even if nothing is found, with only a header.
 - Filterbank input, dedispersion, and the batching of DM trials are new.
 - The exact running median keeps a sorted window, rather than running a
   quickselect on every sample. The results are identical, and it is about 5x
@@ -105,7 +112,7 @@ You need CMake ≥ 3.18, GCC ≥ 13 (for C++20, with `<format>`), OpenMP, and
 fetched by [**`CPM.cmake`**][cpm] when you configure the build.
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build
 cmake --build build -j
 cmake --install build --prefix ~/.local
 ```
@@ -117,7 +124,8 @@ cmake --install build --prefix ~/.local
 | `ORIGAMI_BUILD_BENCH` | `ON`    | Builds the kernel benchmarks.             |
 | `ENABLE_LTO`          | `OFF`   | Enables link-time optimisation.           |
 
-With `ORIGAMI_NATIVE`, the binary may not run on a machine with an older CPU
+The build type is `Release`, unless you set `CMAKE_BUILD_TYPE`. With
+`ORIGAMI_NATIVE`, the binary may not run on a machine with an older CPU
 than the one it was built on. The tests and benchmarks are built by default
 only when `origami` is the top-level project.
 
@@ -140,7 +148,9 @@ micromamba run -n origami python bench/bench_riptide.py --build build
 ```
 
 The `SIGPROC` reader is tested with `riptide`'s fixtures, and with synthetic
-filterbanks from `tests/reference/make_fil.py`.
+filterbanks from `tests/reference/make_fil.py`. `tests/filterbank_search.py`
+searches a synthetic filterbank end to end, and checks that bad inputs and
+failed writes are reported.
 
 The code follows the [**Google C++ Style Guide**][style]. With `clang-format`,
 `clang-tidy` and `cpplint` installed:
