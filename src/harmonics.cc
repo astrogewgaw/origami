@@ -69,12 +69,21 @@ Fraction LimitDenominator(double x, int64_t max_den) {
   return {static_cast<int64_t>(p0 + k * p1), static_cast<int64_t>(q0 + k * q1)};
 }
 
+namespace {
+// Difference between the dispersion delays of two peaks across the band, in
+// units of the narrower pulse width.
+double DmDistance(const Peak& a, const Peak& b, double fmin, double fmax) {
+  const double delay = std::abs(a.dm - b.dm) * kDispersionConstant *
+                       std::abs(1.0 / (fmin * fmin) - 1.0 / (fmax * fmax));
+  return delay / std::min(a.ducy / a.freq, b.ducy / b.freq);
+}
+}  // namespace
+
 HarmonicTest TestHarmonic(const Peak& fund, const Peak& harm, double tobs,
                           double fmin, double fmax,
                           const HarmonicParams& params) {
   if (!(fmax > fmin)) throw std::invalid_argument("fmax must be > fmin");
   if (!(tobs > 0.0)) throw std::invalid_argument("tobs must be > 0");
-  auto width = [](const Peak& peak) { return peak.ducy / peak.freq; };
 
   // Stable sort by frequency: on equal frequencies, fund is the slow one
   const bool h_is_slow = harm.freq < fund.freq;
@@ -87,13 +96,6 @@ HarmonicTest TestHarmonic(const Peak& fund, const Peak& harm, double tobs,
   const double phase_distance = phase_absdiff_turns / fast.ducy;
   if (h_is_slow) fraction = {fraction.den, fraction.num};
 
-  const double dm_absdiff = std::abs(fund.dm - harm.dm);
-  const double dm_delay_absdiff =
-      dm_absdiff * kDispersionConstant *
-      std::abs(std::pow(fmin, -2) - std::pow(fmax, -2));
-  const double dm_distance =
-      dm_delay_absdiff / std::min(width(fund), width(harm));
-
   const double harmonic_snr_expected =
       fund.snr /
       std::pow(static_cast<double>(fraction.num * fraction.den), 0.5);
@@ -101,7 +103,7 @@ HarmonicTest TestHarmonic(const Peak& fund, const Peak& harm, double tobs,
 
   HarmonicTest out;
   out.related = phase_distance <= params.phase_distance_max &&
-                dm_distance <= params.dm_distance_max &&
+                DmDistance(fund, harm, fmin, fmax) <= params.dm_distance_max &&
                 snr_distance <= params.snr_distance_max;
   out.fraction = fraction;
   return out;
@@ -115,22 +117,33 @@ const Peak& PeakCluster::Centre() const {
 
 void FlagHarmonics(std::vector<PeakCluster>& clusters, double tobs, double fmin,
                    double fmax, const HarmonicParams& params) {
+  // Found once per cluster: Centre() scans all of its peaks
+  std::vector<Peak> centres;
+  centres.reserve(clusters.size());
+  for (const auto& cl : clusters) centres.push_back(cl.Centre());
+
   std::vector<size_t> order(clusters.size());
   std::iota(order.begin(), order.end(), 0);
   std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-    return clusters[a].Centre().snr > clusters[b].Centre().snr;
+    return centres[a].snr > centres[b].snr;
   });
   for (size_t rank = 0; rank < order.size(); ++rank) {
     clusters[order[rank]].rank = rank;
   }
 
   for (size_t i = 0; i < order.size(); ++i) {
+    if (clusters[order[i]].is_harmonic()) continue;
+    const Peak& fund = centres[order[i]];
     for (size_t j = i + 1; j < order.size(); ++j) {
-      PeakCluster& fund = clusters[order[i]];
       PeakCluster& harm = clusters[order[j]];
-      if (fund.is_harmonic() || harm.is_harmonic()) continue;
+      const Peak& centre = centres[order[j]];
+      // The DM test rejects most pairs, and is much cheaper than the full one
+      if (harm.is_harmonic() ||
+          !(DmDistance(fund, centre, fmin, fmax) <= params.dm_distance_max)) {
+        continue;
+      }
       const HarmonicTest t =
-          TestHarmonic(fund.Centre(), harm.Centre(), tobs, fmin, fmax, params);
+          TestHarmonic(fund, centre, tobs, fmin, fmax, params);
       if (t.related) {
         harm.parent = order[i];
         harm.hfrac = t.fraction;
