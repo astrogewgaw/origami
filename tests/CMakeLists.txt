@@ -16,7 +16,8 @@ target_compile_definitions(
 )
 catch_discover_tests(origami_tests)
 
-# End-to-end parity of the whole pipeline with riptide's, on riptide's own test setup
+# End-to-end parity of the whole pipeline with riptide's, on riptide's own test setup, and tests of
+# what riptide does not have
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   foreach(cfg A B)
@@ -29,4 +30,9 @@ if(Python3_FOUND)
         ${CMAKE_CURRENT_BINARY_DIR}/pipeline_${cfg}
     )
   endforeach()
+  add_test(
+    NAME filterbank_search
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/filterbank_search.py --origami
+            $<TARGET_FILE:origami> --workdir ${CMAKE_CURRENT_BINARY_DIR}/filterbank_search
+  )
 endif()

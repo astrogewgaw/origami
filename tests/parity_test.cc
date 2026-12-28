@@ -40,7 +40,8 @@ nlohmann::json Meta() {
 }  // namespace
 
 TEST_CASE("FFA transform matches riptide", "[parity][ffa]") {
-  for (const auto& shape : Meta()["ffa_shapes"]) {
+  const auto shapes = Meta()["ffa_shapes"];
+  for (const auto& shape : shapes) {
     const size_t m = shape[0], p = shape[1];
     const std::string tag = std::to_string(m) + "x" + std::to_string(p);
     DYNAMIC_SECTION("shape " << tag) {
