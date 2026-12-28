@@ -35,8 +35,11 @@ struct DedispersedBlock {
 // summing 'tscrunch' consecutive time samples. The file is streamed through the
 // transform in blocks; the leading samples without complete support across the
 // band are discarded. Rows that dmt rounds to the same delay are returned once.
+// Of max_memory bytes, half is dmt's, which throws if that is too little, and
+// an eighth is for the input and output blocks. The result is not counted.
 DedispersedBlock Dedisperse(sigproc::FilterbankReader& reader, size_t tscrunch,
-                            const std::vector<double>& dms, int nthreads);
+                            const std::vector<double>& dms, int nthreads,
+                            size_t max_memory);
 
 }  // namespace origami
 

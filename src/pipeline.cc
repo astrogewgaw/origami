@@ -8,11 +8,12 @@
 #include <exception>
 #include <filesystem>
 #include <format>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <span>
-#include <string>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -33,6 +34,25 @@
 namespace fs = std::filesystem;
 
 namespace origami {
+
+namespace {
+// Throws if a directory holds results, which would mix with those of a new
+// search.
+void CheckNoResults(const std::string& outdir) {
+  if (!fs::is_directory(outdir)) return;
+  for (const auto& entry : fs::directory_iterator(outdir)) {
+    const std::string name = entry.path().filename().string();
+    if (name == "peaks.csv" || name == "clusters.csv" ||
+        name == "candidates.csv" ||
+        (name.starts_with("candidate_") && name.ends_with(".json"))) {
+      throw std::runtime_error(std::format(
+          "the output directory {} already holds results ({}): remove them, or "
+          "choose another directory",
+          outdir, name));
+    }
+  }
+}
+}  // namespace
 
 std::vector<Peak> SearchTimeSeries(std::span<float> data, double tsamp,
                                    double dm, const Config& config,
@@ -158,41 +178,45 @@ void Pipeline::BuildCandidates() {
     return;
   }
   // Group by DM, so that every time series is loaded once
-  std::vector<double> dms;
-  for (const size_t i : order) {
-    const double dm = clusters_[i].Centre().dm;
-    if (std::find(dms.begin(), dms.end(), dm) == dms.end()) dms.push_back(dm);
+  std::map<double, std::vector<size_t>> by_dm;  // indices in order
+  for (size_t k = 0; k < order.size(); ++k) {
+    by_dm[clusters_[order[k]].Centre().dm].push_back(k);
   }
-  std::vector<TimeSeries> series = source_->Load(dms, nthreads_);
-  ParallelFor(series.size(), nthreads_, [&](size_t i) {
-    Deredden(series[i].data, series[i].tsamp, config_.dereddening.rmed_width,
-             config_.dereddening.rmed_minpts);
-    Normalise(series[i].data);
-  });
+  std::vector<double> dms;
+  std::vector<std::vector<size_t>> groups;
+  for (auto& [dm, group] : by_dm) {
+    dms.push_back(dm);
+    groups.push_back(std::move(group));
+  }
 
   std::vector<std::optional<Candidate>> built(order.size());
-  ParallelFor(order.size(), nthreads_, [&](size_t k) {
-    const PeakCluster& cl = clusters_[order[k]];
-    const Peak& centre = cl.Centre();
-    const auto it = std::find(dms.begin(), dms.end(), centre.dm);
-    const TimeSeries& ts = series[it - dms.begin()];
-    try {
-      const SearchRange& rng = config_.FindSearchRange(centre.period);
-      std::optional<size_t> subints = rng.candidates.subints;
-      if (subints && *subints * centre.period >= ts.length()) subints.reset();
-      Candidate cand;
-      cand.params = centre;
-      cand.tsmeta = ts.meta;
-      cand.peaks = cl.peaks;
-      cand.subints =
-          Fold(ts.data, ts.tsamp, centre.period, rng.candidates.bins, subints);
-      built[k] = std::move(cand);
-    } catch (const std::exception& err) {
-      spdlog::error(
-          "Failed to build candidate at P = {:.9f} s, DM = {:.3f}: {}",
-          centre.period, centre.dm, err.what());
-    }
-  });
+  auto build = [&](size_t i, TimeSeries& ts, int inner) {
+    Deredden(ts.data, ts.tsamp, config_.dereddening.rmed_width,
+             config_.dereddening.rmed_minpts);
+    Normalise(ts.data);
+    ParallelFor(groups[i].size(), inner, [&](size_t g) {
+      const size_t k = groups[i][g];
+      const PeakCluster& cl = clusters_[order[k]];
+      const Peak& centre = cl.Centre();
+      try {
+        const SearchRange& rng = config_.FindSearchRange(centre.period);
+        std::optional<size_t> subints = rng.candidates.subints;
+        if (subints && *subints * centre.period >= ts.length()) subints.reset();
+        Candidate cand;
+        cand.params = centre;
+        cand.tsmeta = ts.meta;
+        cand.peaks = cl.peaks;
+        cand.subints = Fold(ts.data, ts.tsamp, centre.period,
+                            rng.candidates.bins, subints);
+        built[k] = std::move(cand);
+      } catch (const std::exception& err) {
+        spdlog::error(
+            "Failed to build candidate at P = {:.9f} s, DM = {:.3f}: {}",
+            centre.period, centre.dm, err.what());
+      }
+    });
+  };
+  source_->Load(dms, build, nthreads_);
   for (auto& c : built) {
     if (c) candidates_.push_back(std::move(*c));
   }
@@ -203,20 +227,9 @@ void Pipeline::BuildCandidates() {
   spdlog::info("Total candidates: {}", candidates_.size());
 }
 
-void Pipeline::SaveProducts(const std::string& outdir) const {
-  if (peaks_.empty()) {
-    spdlog::info("No peaks found: no data products to save");
-    return;
-  }
-  fs::create_directories(outdir);
+void Pipeline::SaveCandidates(const std::string& outdir) const {
   const fs::path dir(outdir);
-  output::WritePeaksCsv((dir / "peaks.csv").string(), peaks_);
-  if (!clusters_.empty()) {
-    output::WriteClustersCsv((dir / "clusters.csv").string(), clusters_);
-  }
-  if (!candidates_.empty()) {
-    output::WriteCandidatesCsv((dir / "candidates.csv").string(), candidates_);
-  }
+  output::WriteCandidatesCsv((dir / "candidates.csv").string(), candidates_);
   ParallelFor(candidates_.size(), nthreads_, [&](size_t i) {
     const std::string name = std::format("candidate_{:04}.json", i);
     output::WriteCandidateJson((dir / name).string(), candidates_[i]);
@@ -227,14 +240,20 @@ void Pipeline::SaveProducts(const std::string& outdir) const {
 void Pipeline::Process(const std::vector<std::string>& files,
                        const std::string& outdir) {
   ScopedTimer timer("pipeline");
+  CheckNoResults(outdir);
   Prepare(files);
+  const fs::path dir(outdir);
+  fs::create_directories(dir);
   Search();
+  // Saved at once, so that a later failure does not lose the search
+  output::WritePeaksCsv((dir / "peaks.csv").string(), peaks_);
   ClusterPeaks();
   FlagHarmonics();
+  output::WriteClustersCsv((dir / "clusters.csv").string(), clusters_);
   // Filters apply *after* harmonic flagging
   ApplyCandidateFilters();
   BuildCandidates();
-  SaveProducts(outdir);
+  SaveCandidates(outdir);
 }
 
 }  // namespace origami

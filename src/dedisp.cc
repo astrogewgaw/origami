@@ -4,6 +4,7 @@
 #include "origami/dedisp.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <span>
 #include <stdexcept>
@@ -13,6 +14,7 @@
 #include "dmt/common/backend.hpp"
 #include "dmt/common/dm_grids.hpp"
 #include "dmt/common/plans.hpp"
+#include "origami/harmonics.h"
 #include "origami/io/sigproc.h"
 #include "spdlog/spdlog.h"
 
@@ -33,7 +35,8 @@ std::vector<double> GenerateDmGrid(double fmin, double fmax, size_t nchans,
 }
 
 DedispersedBlock Dedisperse(sigproc::FilterbankReader& reader, size_t tscrunch,
-                            const std::vector<double>& dms, int nthreads) {
+                            const std::vector<double>& dms, int nthreads,
+                            size_t max_memory) {
   const size_t nchans = reader.nchans();
   const size_t nds = reader.nsamp() / tscrunch;
   const double tsamp = reader.tsamp() * tscrunch;
@@ -41,15 +44,28 @@ DedispersedBlock Dedisperse(sigproc::FilterbankReader& reader, size_t tscrunch,
   const auto fmax = static_cast<float>(reader.metadata().fmax);
   if (dms.empty()) throw std::invalid_argument("no DM trials to dedisperse");
 
-  // Block length: large enough to amortise the transform's history, bounded for
-  // memory
-  const size_t block = std::min<size_t>(nds, size_t{1} << 17);
+  // dmt rejects a grid whose delays are all zero: give it a trial DM with a
+  // delay of two samples too, and drop its row
   std::vector<float> fdms(dms.begin(), dms.end());
+  const double delay_per_dm =
+      kDispersionConstant * (std::pow(fmin, -2) - std::pow(fmax, -2));
+  const bool extra_dm =
+      *std::max_element(dms.begin(), dms.end()) * delay_per_dm < tsamp;
+  if (extra_dm) fdms.push_back(static_cast<float>(2 * tsamp / delay_per_dm));
+
+  // Block length: large enough to amortise the transform's history, bounded for
+  // memory (the input, a copy of its tail, and the output)
+  const size_t block_row_bytes = (2 * nchans + fdms.size()) * sizeof(float);
+  size_t block = size_t{1} << 17;
+  while (block > 4096 && block * block_row_bytes > max_memory / 8) block /= 2;
+  block = std::min(block, nds);
   dmt::algorithms::FDMT fdmt(
       fmin, fmax, nchans, block, static_cast<float>(tsamp), fdms,
-      /*use_box_smearing=*/true, "valid", dmt::Exec::cpu(nthreads));
+      /*use_box_smearing=*/true, "valid", dmt::Exec::cpu(nthreads),
+      /*nbeams=*/1, dmt::algorithms::kFDMTAutoFuse, /*int_tree=*/true,
+      /*chunk_nsamps=*/0, /*max_memory_bytes=*/max_memory / 2);
   const auto& plan = fdmt.get_plan();
-  const size_t ndms = plan.get_dmt_ndms();
+  const size_t ndms = plan.get_dmt_ndms() - (extra_dm ? 1 : 0);
   const size_t startup = plan.get_startup_samples();
   if (startup >= nds) {
     throw std::invalid_argument(

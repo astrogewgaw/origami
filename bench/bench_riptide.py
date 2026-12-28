@@ -155,15 +155,16 @@ def pipeline_benchmarks(origami, tmp, ndms_list, threads_list, runs):
             out_r = os.path.join(tmp, "out_riptide")
             out_o = os.path.join(tmp, "out_origami")
             os.makedirs(out_r, exist_ok=True)
-            os.makedirs(out_o, exist_ok=True)
             cmd_r = f"{rffa} --config {yml} --outdir {out_r} --log-level WARNING {files}"
             cmd_o = (f"{origami} --log-level warning search -c {toml} -o {out_o} -j {threads} "
                      f"{files}")
             res = {}
+            # origami refuses to write over the results of a previous run: remove them each time
             if hyperfine:
                 jf = os.path.join(tmp, "hf.json")
-                subprocess.run([hyperfine, "--runs", str(runs), "--warmup", "1", "--export-json",
-                                jf, "-n", "riptide", cmd_r, "-n", "origami", cmd_o],
+                subprocess.run([hyperfine, "--runs", str(runs), "--warmup", "1", "--prepare",
+                                f"rm -rf {out_o}", "--export-json", jf, "-n", "riptide", cmd_r,
+                                "-n", "origami", cmd_o],
                                check=True, capture_output=True)
                 with open(jf) as f:
                     for r in json.load(f)["results"]:
@@ -174,8 +175,9 @@ def pipeline_benchmarks(origami, tmp, ndms_list, threads_list, runs):
                             res[key] = [m["time_wall_clock"]["value"] for m in r["measurements"]]
             else:
                 for name, cmd in (("riptide", cmd_r), ("origami", cmd_o)):
-                    res[name] = time_python(lambda: subprocess.run(cmd, shell=True, check=True,
-                                                                   capture_output=True), runs)
+                    res[name] = time_python(lambda: (shutil.rmtree(out_o, ignore_errors=True),
+                                                     subprocess.run(cmd, shell=True, check=True,
+                                                                    capture_output=True)), runs)
             rm, om = statistics.median(res["riptide"]), statistics.median(res["origami"])
             rows.append((f"pipeline, {ndms} DM trials x 128 s, {threads} thread(s)", rm, om, rm / om))
             print(rows[-1])

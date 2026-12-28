@@ -17,7 +17,7 @@ dmsinb_max = 45.0        # cap the maximum DM at dmsinb_max / |sin(b)|
 [dedispersion]           # filterbank input only
 tscrunch = 0             # time scrunch factor; 0 = largest allowed by the search ranges
 max_snr_loss = 0.05      # S/N loss between consecutive trial DMs (dmt's DM grid rule)
-max_memory_gb = 8.0      # memory budget for one batch of dedispersed time series
+max_memory_gb = 8.0      # memory budget: DM trials are dedispersed in batches that fit in it
 
 [dereddening]
 rmed_width = 5.0         # running median window, seconds

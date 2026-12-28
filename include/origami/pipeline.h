@@ -31,12 +31,9 @@ class Pipeline {
  public:
   Pipeline(Config config, int nthreads);
 
+  // Throws if outdir already holds the results of a search.
   void Process(const std::vector<std::string>& files,
                const std::string& outdir);
-
-  const std::vector<Peak>& peaks() const { return peaks_; }
-  const std::vector<PeakCluster>& clusters() const { return clusters_; }
-  const std::vector<Candidate>& candidates() const { return candidates_; }
 
  private:
   void Prepare(const std::vector<std::string>& files);
@@ -45,7 +42,7 @@ class Pipeline {
   void FlagHarmonics();
   void ApplyCandidateFilters();
   void BuildCandidates();
-  void SaveProducts(const std::string& outdir) const;
+  void SaveCandidates(const std::string& outdir) const;
 
   Config config_;
   int nthreads_;

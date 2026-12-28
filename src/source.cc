@@ -147,12 +147,13 @@ class FilesSource : public Source {
     });
   }
 
-  std::vector<TimeSeries> Load(const std::vector<double>& dms,
-                               int /*nthreads*/) override {
-    std::vector<TimeSeries> out;
-    out.reserve(dms.size());
-    for (const double dm : dms) out.push_back(LoadOne(dm));
-    return out;
+  void Load(const std::vector<double>& dms, const LoadCallback& fn,
+            int nthreads) override {
+    const ThreadSplit split = SplitThreads(nthreads, dms.size());
+    ParallelFor(dms.size(), split.outer, [&](size_t i) {
+      TimeSeries ts = LoadOne(dms[i]);
+      fn(i, ts, split.inner);
+    });
   }
 
  private:
@@ -249,9 +250,11 @@ class FilterbankSource : public Source {
     // dedispersed.
     const size_t nds = reader_.nsamp() / tscrunch_;
     const auto bytes_per_dm = static_cast<double>(nds * sizeof(float));
+    max_memory_ = static_cast<size_t>(config.dedispersion.max_memory_gb *
+                                      static_cast<double>(1u << 30));
+    // Dedisperse() uses the rest of the budget
     batch_size_ = std::max<size_t>(
-        1, static_cast<size_t>(config.dedispersion.max_memory_gb * (1u << 30) /
-                               bytes_per_dm));
+        1, static_cast<size_t>(max_memory_ * 3.0 / 8.0 / bytes_per_dm));
     spdlog::info("Dedispersing in batches of up to {} DM trials", batch_size_);
     tobs_ = nds * tsamp_;
   }
@@ -274,7 +277,7 @@ class FilterbankSource : public Source {
       DedispersedBlock block;
       {
         ScopedTimer timer("dedispersion");
-        block = Dedisperse(reader_, tscrunch_, batch, nthreads);
+        block = Dedisperse(reader_, tscrunch_, batch, nthreads, max_memory_);
       }
       tobs_ = block.nsamp * block.tsamp;
       const size_t base = dms_.size();
@@ -295,28 +298,32 @@ class FilterbankSource : public Source {
     }
   }
 
-  std::vector<TimeSeries> Load(const std::vector<double>& dms,
-                               int nthreads) override {
-    const DedispersedBlock block =
-        Dedisperse(reader_, tscrunch_, dms, nthreads);
-    std::vector<TimeSeries> out;
-    for (const double dm : dms) {
-      // Pick the row with the closest DM
-      size_t best = 0;
-      for (size_t i = 1; i < block.dms.size(); ++i) {
-        if (std::abs(block.dms[i] - dm) < std::abs(block.dms[best] - dm)) {
-          best = i;
+  void Load(const std::vector<double>& dms, const LoadCallback& fn,
+            int nthreads) override {
+    for (size_t start = 0; start < dms.size(); start += batch_size_) {
+      const size_t end = std::min(dms.size(), start + batch_size_);
+      const std::vector<double> batch(dms.begin() + start, dms.begin() + end);
+      const DedispersedBlock block =
+          Dedisperse(reader_, tscrunch_, batch, nthreads, max_memory_);
+      const ThreadSplit split = SplitThreads(nthreads, batch.size());
+      ParallelFor(batch.size(), split.outer, [&](size_t i) {
+        const double dm = batch[i];
+        // Pick the row with the closest DM
+        size_t best = 0;
+        for (size_t r = 1; r < block.dms.size(); ++r) {
+          if (std::abs(block.dms[r] - dm) < std::abs(block.dms[best] - dm)) {
+            best = r;
+          }
         }
-      }
-      TimeSeries ts;
-      ts.data.assign(block.Row(best), block.Row(best) + block.nsamp);
-      ts.tsamp = block.tsamp;
-      ts.meta = meta_;
-      ts.meta.dm = dm;
-      ts.meta.tobs = ts.length();
-      out.push_back(std::move(ts));
+        TimeSeries ts;
+        ts.data.assign(block.Row(best), block.Row(best) + block.nsamp);
+        ts.tsamp = block.tsamp;
+        ts.meta = meta_;
+        ts.meta.dm = dm;
+        ts.meta.tobs = ts.length();
+        fn(start + i, ts, split.inner);
+      });
     }
-    return out;
   }
 
  private:
@@ -324,6 +331,7 @@ class FilterbankSource : public Source {
   Metadata meta_;
   size_t tscrunch_ = 1;
   size_t batch_size_ = 1;
+  size_t max_memory_ = 0;  // bytes
   double tsamp_ = 0.0;
   double tobs_ = 0.0;  // of the dedispersed data, once ForEach() has run
   std::vector<double> requested_dms_;

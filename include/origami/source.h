@@ -23,6 +23,10 @@ class Source {
   // its sampling time, and the number of threads it may use.
   using Callback = std::function<void(size_t, std::span<float>, double, int)>;
 
+  // Receives the index of a DM in the list given to Load(), its time series
+  // (which it may modify), and the number of threads it may use.
+  using LoadCallback = std::function<void(size_t, TimeSeries&, int)>;
+
   virtual ~Source() = default;
 
   // Selected DM trials, in increasing order.
@@ -34,9 +38,10 @@ class Source {
 
   // Calls fn for every selected DM, in parallel.
   virtual void ForEach(const Callback& fn, int nthreads) = 0;
-  // Loads the (raw) time series of the given selected DMs.
-  virtual std::vector<TimeSeries> Load(const std::vector<double>& dms,
-                                       int nthreads) = 0;
+  // Calls fn for the (raw) time series of each of the given selected DMs, in
+  // parallel. They are not all in memory at once.
+  virtual void Load(const std::vector<double>& dms, const LoadCallback& fn,
+                    int nthreads) = 0;
 };
 
 // Opens the input files of a search, inferring their format if the

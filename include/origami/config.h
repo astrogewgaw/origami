@@ -32,7 +32,7 @@ struct DmSelectConfig {
 struct DedispersionConfig {
   size_t tscrunch = 0;  // integer time scrunch factor; 0 = largest allowed
   double max_snr_loss = 0.05;  // dmt DM grid: S/N loss between DM trials
-  double max_memory_gb = 8.0;  // memory budget for the dedispersed time series
+  double max_memory_gb = 8.0;  // budget for the dedispersion and its output
 };
 
 struct DereddeningConfig {
