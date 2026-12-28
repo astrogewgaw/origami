@@ -23,11 +23,11 @@ void FusedRollbackAdd(const float* ORIGAMI_RESTRICT x,
 float DiffMax(const float* ORIGAMI_RESTRICT x, const float* ORIGAMI_RESTRICT y,
               size_t n);
 
-// Prefix sum of x over nsum elements, as if x repeated circularly beyond its
-// size. out must have capacity for nsum elements. A double accumulator is used
-// for the first wrap, as in riptide.
+// Prefix sum of x over size + margin elements, as if x repeated circularly
+// beyond its size. margin must be at most size, and out must have capacity for
+// size + margin elements. A double accumulator is used, as in riptide.
 void CircularPrefixSum(const float* ORIGAMI_RESTRICT x, size_t size,
-                       size_t nsum, float* ORIGAMI_RESTRICT out);
+                       size_t margin, float* ORIGAMI_RESTRICT out);
 
 }  // namespace origami
 

@@ -3,7 +3,6 @@
 
 #include "origami/kernels.h"
 
-#include <algorithm>
 #include <cstddef>
 
 #include "origami/port.h"
@@ -35,26 +34,15 @@ float DiffMax(const float* ORIGAMI_RESTRICT x, const float* ORIGAMI_RESTRICT y,
 }
 
 void CircularPrefixSum(const float* ORIGAMI_RESTRICT x, size_t size,
-                       size_t nsum, float* ORIGAMI_RESTRICT out) {
+                       size_t margin, float* ORIGAMI_RESTRICT out) {
   double acc = 0.0;
-  const size_t jmax = std::min(size, nsum);
-  for (size_t j = 0; j < jmax; ++j) {
+  for (size_t j = 0; j < size; ++j) {
     acc += x[j];
     out[j] = static_cast<float>(acc);
   }
-  if (nsum <= size) return;
-
   const auto sumx = static_cast<float>(acc);
-  const size_t q = nsum / size;  // number of full wraps
-  const size_t r = nsum % size;  // elements beyond the last full wrap
-  for (size_t i = 1; i < q; ++i) {
-    float* dst = out + i * size;
-    const float offset = i * sumx;
-    for (size_t j = 0; j < size; ++j) dst[j] = out[j] + offset;
-  }
-  float* dst = out + q * size;
-  const float offset = q * sumx;
-  for (size_t j = 0; j < r; ++j) dst[j] = out[j] + offset;
+  float* dst = out + size;
+  for (size_t j = 0; j < margin; ++j) dst[j] = out[j] + sumx;
 }
 
 }  // namespace origami

@@ -34,6 +34,7 @@ void CheckArguments(double tsamp, const SearchParams& p) {
   Check(p.bins_max >= p.bins_min, "bins_max must be >= bins_min");
   Check(p.period_min >= tsamp * p.bins_min,
         "must have: period_min >= tsamp * bins_min");
+  Check(p.ducy_max < 1, "ducy_max must be < 1");
 }
 
 // First FFA shift whose trial period is >= pmax (in samples): the number of

@@ -51,7 +51,7 @@ void SnRatioBlock(float* ORIGAMI_RESTRICT snrs, ConstBlock block,
 
   float* cps = scratch;
   for (size_t ii = 0; ii < block.rows; ++ii) {
-    CircularPrefixSum(block.Row(ii), nbins, nbins + wmax, cps);
+    CircularPrefixSum(block.Row(ii), nbins, wmax, cps);
     const float sum = cps[nbins - 1];
     for (size_t iw = 0; iw < widths.size(); ++iw) {
       const Boxcar& boxcar = boxcars[iw];

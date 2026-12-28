@@ -140,7 +140,7 @@ these in a [**`micromamba`**][micromamba] environment named `origami`:
 # Run the tests.
 micromamba run -n origami ctest --test-dir build
 
-# Regenerate the reference outputs (needs riptide 0.3.2).
+# Regenerate the reference outputs (needs riptide 0.3.3).
 micromamba run -n origami python tests/reference/gen_reference.py
 
 # Benchmark against riptide, and write the results to bench/results.md.
