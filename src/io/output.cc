@@ -12,6 +12,7 @@
 #include <numeric>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "nlohmann/json.hpp"
@@ -35,6 +36,14 @@ File OpenForWriting(const std::string& fname) {
   return f;
 }
 
+// Closes a file, and throws if any write to it failed (e.g. on a full disk).
+void Close(File f, const std::string& fname) {
+  const bool failed = std::ferror(f.get()) != 0;
+  if (std::fclose(f.release()) != 0 || failed) {
+    throw std::runtime_error("cannot write " + fname);
+  }
+}
+
 void WritePeakRow(std::FILE* f, const Peak& p) {
   std::fprintf(f, "%.9f,%.9f,%.9f,%zu,%.9f,%.9f\n", p.period, p.freq, p.dm,
                p.width, p.ducy, p.snr);
@@ -50,6 +59,7 @@ void WritePeaksCsv(const std::string& fname, const std::vector<Peak>& peaks) {
   File f = OpenForWriting(fname);
   std::fprintf(f.get(), "period,freq,dm,width,ducy,snr\n");
   for (const auto& p : peaks) WritePeakRow(f.get(), p);
+  Close(std::move(f), fname);
 }
 
 void WriteClustersCsv(const std::string& fname,
@@ -74,6 +84,7 @@ void WriteClustersCsv(const std::string& fname,
                  cl.parent ? cl.hfrac.den : int64_t{0},
                  cl.parent ? clusters[*cl.parent].rank : cl.rank);
   }
+  Close(std::move(f), fname);
 }
 
 void WriteCandidatesCsv(const std::string& fname,
@@ -81,6 +92,7 @@ void WriteCandidatesCsv(const std::string& fname,
   File f = OpenForWriting(fname);
   std::fprintf(f.get(), "period,freq,dm,width,ducy,snr\n");
   for (const auto& c : cands) WritePeakRow(f.get(), c.params);
+  Close(std::move(f), fname);
 }
 
 void WriteCandidateJson(const std::string& fname, const Candidate& cand) {
@@ -115,6 +127,8 @@ void WriteCandidateJson(const std::string& fname, const Candidate& cand) {
   std::ofstream f(fname);
   if (!f) throw std::runtime_error("cannot open " + fname + " for writing");
   f << j.dump(4) << '\n';
+  f.close();
+  if (!f) throw std::runtime_error("cannot write " + fname);
 }
 
 }  // namespace origami::output

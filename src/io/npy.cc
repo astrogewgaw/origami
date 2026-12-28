@@ -57,6 +57,8 @@ void Write(const std::string& fname, const char* descr, const void* data,
   f.write(header.data(), static_cast<std::streamsize>(header.size()));
   f.write(static_cast<const char*>(data),
           static_cast<std::streamsize>(n * itemsize));
+  f.close();
+  if (!f) throw std::runtime_error("cannot write " + fname);
 }
 }  // namespace
 
