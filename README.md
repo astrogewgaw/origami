@@ -1,90 +1,151 @@
-# origami
+<div style="font-family:JetBrainsMono Nerd Font">
+<div align="center">
+<h1>origami</h1>
+A fast FFA search pipeline for slow pulsars.
+</div>
+<br/>
 
-A fast search pipeline for slow pulsars, using the Fast Folding Algorithm (FFA). origami is a
-C++20 port of [riptide](https://github.com/v-morello/riptide), whose outputs it reproduces,
-with dedispersion of filterbank data done by [dmt](https://github.com/pravirkr/dmt).
+![License][license-badge]
+![C++20][cpp-badge]
 
-Pipeline: filterbank → dmt FDMT dedispersion → dereddening and normalisation → FFA
-periodogram → peak detection → clustering across DM trials → harmonic flagging → candidate
-filtering → folding → CSV and JSON outputs. It runs in a single process, with OpenMP threads
-across DM trials.
+![Stars][stars-badge]
+[![Issues][issues-badge]][issues]
 
-## Building
+[![Gitmoji][gitmoji-badge]][gitmoji]
 
-Requirements: CMake ≥ 3.18, GCC ≥ 13 (C++20, with `<format>`), OpenMP, and FFTW3 (single
-precision, for dmt). The other dependencies (dmt, [priwo.cpp](https://github.com/astrogewgaw/priwo.cpp), spdlog,
-toml++, nlohmann_json, Catch2) are fetched at configure time by
-[CPM](https://github.com/cpm-cmake/CPM.cmake).
+<div align="justify">
 
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-```
+<h2>What is this?</h2>
 
-Options: `ORIGAMI_NATIVE` (`-march=native`, default ON), `ORIGAMI_BUILD_TESTS`,
-`ORIGAMI_BUILD_BENCH`, `ENABLE_LTO`. The core code is the static library `liborigami`.
+[**`origami`**][origami] is a fast search pipeline for slow pulsars, using the
+Fast Folding Algorithm (FFA). It is a C++20 port of [**`riptide`**][riptide],
+whose outputs it reproduces, and it can also search filterbank data directly,
+by dedispersing it with [**`dmt`**][dmt]. It takes you from data to candidates
+in a single process, with OpenMP threads across DM trials:
 
-## Usage
+- dedispersion, via the FDMT (filterbank data only),
+- dereddening and normalisation,
+- FFA periodograms,
+- peak detection,
+- clustering of peaks across DM trials,
+- harmonic flagging,
+- candidate filtering,
+- folding,
+- `CSV` and `JSON` outputs.
 
-```sh
-# End-to-end search of PRESTO dedispersed time series, SIGPROC .tim files, or one filterbank
+It searches the following data formats, all of them read with
+[**`priwo.cpp`**][priwo.cpp]:
+
+- [**`PRESTO`**][presto] time series (`*.inf` + `*.dat`),
+- [**`SIGPROC`**][sigproc] time series (`*.tim`),
+- [**`SIGPROC`**][sigproc] filterbank (`*.fil`) files, with 1, 2, 4, 8, 16 or
+  32 bits per sample.
+
+`origami` is tested against `riptide`'s own outputs, both for each component
+ported from it and for the pipeline as a whole. If you find a bug, or would
+like to suggest a feature, feel free to open an [issue][issues].
+
+<h2>Using it</h2>
+
+| Command               | What it does                                       |
+| --------------------- | -------------------------------------------------- |
+| `origami search`      | Runs the entire pipeline, end to end.              |
+| `origami periodogram` | Computes the FFA periodogram of one time series.   |
+
+```bash
+# Search dedispersed time series, with one file per DM trial.
 origami search -c configs/example.toml -o outdir -j 8 *.inf
+
+# Search a single filterbank file.
 origami search -c configs/example.toml -o outdir observation.fil
 
-# Periodogram of a single time series (writes periods/foldbins/snrs/widths .npy files)
+# Compute the periodogram of a single time series.
 origami periodogram series.inf --period-min 0.5 --period-max 4 --bins-min 480 --bins-max 520
 ```
 
-The configuration is a TOML file with the same sections and keys as riptide's YAML pipeline
-configuration (see `configs/example.toml`), plus a `[dedispersion]` section for filterbanks.
-Outputs match riptide's: `peaks.csv`, `clusters.csv`, `candidates.csv`, and one
-`candidate_NNNN.json` per candidate with its parameters, metadata, member peaks, folded
-sub-integrations and profile.
+The pipeline is configured with a `TOML` file, with the same sections and keys
+as `riptide`'s `YAML` configuration, plus a `[dedispersion]` section for
+filterbank data. See [`configs/example.toml`](configs/example.toml) for an
+example. `origami search` writes the same outputs as `riptide`:
 
-### Input formats
+| File                  | Contents                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| `peaks.csv`           | Every peak found, in every DM trial.                                                     |
+| `clusters.csv`        | Clusters of peaks, with their harmonic relations.                                        |
+| `candidates.csv`      | The parameters of the final candidates.                                                  |
+| `candidate_NNNN.json` | One per candidate: parameters, metadata, member peaks, folded sub-integrations, profile. |
 
-PRESTO and SIGPROC files are read with [priwo.cpp](https://github.com/astrogewgaw/priwo.cpp).
+`origami periodogram` writes `periods.npy`, `foldbins.npy`, `snrs.npy` and
+`widths.npy`. It also reads `*.npy` time series, if you give it `--tsamp`.
 
-- **PRESTO** `.inf` + `.dat`: one file per DM trial. The DM trials to search are selected as
-  riptide does. The `.dat` file must have as many samples as its `.inf` file says.
-- **SIGPROC** `.tim`: one file per DM trial. Give the band in `[data]`.
-- **SIGPROC** `.fil` filterbanks (1, 2, 4, 8, 16 or 32 bits): dedispersed with dmt's FDMT over a
-  DM grid from dmt's S/N-loss rule, after time-scrunching to the resolution the search ranges
-  need. Long files are dedispersed in batches of DM trials (`max_memory_gb`).
+A few things to keep in mind:
 
-### Differences from riptide
+- The DM trials to search are selected from the input files as `riptide` does.
+- A `*.dat` file must have as many samples as its `*.inf` file says, and a
+  `*.tim` file must not end in a partial sample. Either is an error.
+- `*.tim` files do not have the band in them, so give `fmin`, `fmax` and `nchans`
+  in the `[data]` section of the configuration.
+- Filterbank data is first time-scrunched to the resolution the search ranges
+  need, then dedispersed over a DM grid from `dmt`'s S/N-loss rule. Long files
+  are dedispersed in batches of DM trials, which `max_memory_gb` controls.
 
-- Configuration is TOML instead of YAML, and candidate plots are not produced.
-- The exact running median keeps a sorted window rather than running a quickselect on every
-  sample. The results are identical and it is about 5x faster.
-- A `.dat` file whose length disagrees with its `.inf` file, or a `.tim` file that ends in a
-  partial sample, is an error.
-- Filterbank input, dedispersion and DM-trial batching are new.
+It differs from `riptide` in a few ways:
 
-## Tests
+- The configuration is in `TOML`, not `YAML`.
+- Candidate plots are not produced.
+- Filterbank input, dedispersion, and the batching of DM trials are new.
+- The exact running median keeps a sorted window, rather than running a
+  quickselect on every sample. The results are identical, and it is about 5x
+  faster.
 
-```sh
-micromamba run -n origami ctest --test-dir build
+<h2>Installing</h2>
+
+You need CMake ≥ 3.18, GCC ≥ 13 (for C++20, with `<format>`), OpenMP, and
+[**`FFTW3`**][fftw] in single precision (for `dmt`). All other dependencies are
+fetched by [**`CPM.cmake`**][cpm] when you configure the build.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+cmake --install build --prefix ~/.local
 ```
 
-The tests check parity with riptide. Each component ported from riptide is compared with
-riptide's own outputs, generated by `tests/reference/gen_reference.py` (riptide 0.3.2). The
-whole pipeline is compared with riptide's on riptide's test setup (`tests/pipeline_parity.py`,
-which needs Python with numpy). The SIGPROC reader is tested with riptide's fixtures and with
-synthetic filterbanks (`tests/reference/make_fil.py`).
+| Option                | Default | What it does                              |
+| --------------------- | ------- | ----------------------------------------- |
+| `ORIGAMI_NATIVE`      | `ON`    | Compiles with `-march=native`.            |
+| `ORIGAMI_BUILD_TESTS` | `ON`    | Builds the tests.                         |
+| `ORIGAMI_BUILD_BENCH` | `ON`    | Builds the kernel benchmarks.             |
+| `ENABLE_LTO`          | `OFF`   | Enables link-time optimisation.           |
 
-## Benchmarks
+With `ORIGAMI_NATIVE`, the binary may not run on a machine with an older CPU
+than the one it was built on. The tests and benchmarks are built by default
+only when `origami` is the top-level project.
 
-`bench/bench_riptide.py` times origami against riptide on the same inputs, for individual
-kernels and end-to-end pipelines, and writes the results to `bench/results.md`.
+<h2>Developing</h2>
 
-## Coding style
+The core code is a static library, `liborigami`: its headers are in
+`include/origami`, and its sources in `src`. The tests use
+[**`Catch2`**][catch2], and the pipeline tests need Python with `numpy`. With
+these in a [**`micromamba`**][micromamba] environment named `origami`:
 
-The code follows the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html).
-Headers are in `include/origami`, sources in `src`. With `clang-format`, `clang-tidy` and
-`cpplint` installed:
+```bash
+# Run the tests.
+micromamba run -n origami ctest --test-dir build
 
-```sh
+# Regenerate the reference outputs (needs riptide 0.3.2).
+micromamba run -n origami python tests/reference/gen_reference.py
+
+# Benchmark against riptide, and write the results to bench/results.md.
+micromamba run -n origami python bench/bench_riptide.py --build build
+```
+
+The `SIGPROC` reader is tested with `riptide`'s fixtures, and with synthetic
+filterbanks from `tests/reference/make_fil.py`.
+
+The code follows the [**Google C++ Style Guide**][style]. With `clang-format`,
+`clang-tidy` and `cpplint` installed:
+
+```bash
 files=$(git ls-files 'include/*.h' 'src/*.cc' 'tests/*.h' 'tests/*.cc' 'bench/*.cc')
 echo "$files" | xargs clang-format -i
 echo "$files" | grep '\.cc$' | xargs clang-tidy --quiet -p build
@@ -93,8 +154,32 @@ echo "$files" | xargs cpplint --quiet
 
 It departs from the guide, on purpose, in these ways:
 
-- **Exceptions** report errors, as they do in priwo.cpp, toml++ and CLI11.
-- **`<filesystem>`** is used: priwo.cpp's functions take its paths.
+- **Exceptions** report errors, as they do in `priwo.cpp`, `toml++` and `CLI11`.
+- **`<filesystem>`** is used, since `priwo.cpp`'s functions take its paths.
 - **`size_t`** is used for sizes and indices, as in the standard library.
-- **OpenMP** pragmas are used, but only inside `include/origami/parallel.h`. Other compiler
-  extensions are wrapped in `include/origami/port.h`.
+- **OpenMP** pragmas are used, but only inside `include/origami/parallel.h`.
+  Other compiler extensions are wrapped in `include/origami/port.h`.
+
+<br/>
+
+</div>
+</div>
+
+[fftw]: https://www.fftw.org
+[gitmoji]: https://gitmoji.dev
+[dmt]: https://github.com/pravirkr/dmt
+[sigproc]: https://sigproc.sourceforge.net
+[catch2]: https://github.com/catchorg/Catch2
+[cpm]: https://github.com/cpm-cmake/CPM.cmake
+[presto]: https://github.com/scottransom/presto
+[riptide]: https://github.com/v-morello/riptide
+[micromamba]: https://mamba.readthedocs.io
+[origami]: https://github.com/astrogewgaw/origami
+[priwo.cpp]: https://github.com/astrogewgaw/priwo.cpp
+[issues]: https://github.com/astrogewgaw/origami/issues
+[style]: https://google.github.io/styleguide/cppguide.html
+[cpp-badge]: https://img.shields.io/badge/C%2B%2B-20-00599C?style=for-the-badge&logo=cplusplus
+[stars-badge]: https://img.shields.io/github/stars/astrogewgaw/origami?style=for-the-badge
+[issues-badge]: https://img.shields.io/github/issues/astrogewgaw/origami?style=for-the-badge
+[license-badge]: https://img.shields.io/github/license/astrogewgaw/origami?style=for-the-badge
+[gitmoji-badge]: https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67.svg?style=for-the-badge
