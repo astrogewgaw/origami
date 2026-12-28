@@ -160,6 +160,15 @@ def main():
     check(r.returncode != 0 and "partial sample" in r.stderr and "Running search" not in r.stderr,
           "a .tim that ends in a partial sample was not refused at the start")
 
+    # Values of the wrong type are errors, not ignored or rounded
+    for good, bad, message in (("[dmselect]", "data = { format = 5 }\n[dmselect]", "data.format"),
+                               ("smin = 7.0", "smin = 7.0, polydeg = 2.5", "polydeg")):
+        with open("bad.toml", "w") as f:
+            f.write(config.replace(good, bad))
+        r = subprocess.run([args.origami, "search", "-c", "bad.toml", "-o", "bad", "psr.fil"],
+                           capture_output=True, text=True)
+        check(r.returncode != 0 and message in r.stderr, f"{bad!r} was not refused")
+
     # A pure noise search still writes its (empty) tables
     np.random.default_rng(1).normal(size=data.size).astype(np.float32).tofile("presto/DM10.0.dat")
     code, log = search("noise", infs[1:])

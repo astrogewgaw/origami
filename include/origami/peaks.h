@@ -29,7 +29,7 @@ struct PeakParams {
   double segwidth = 5.0;
   double nstd = 6.0;
   size_t minseg = 10;
-  double polydeg = 2.0;
+  size_t polydeg = 2;
   double clrad = 0.1;
 };
 

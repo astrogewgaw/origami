@@ -221,10 +221,12 @@ Config LoadConfig(const std::string& fname) {
 
   if (const auto* t = Subtable(root, "data", false, "")) {
     CheckKeys(*t, "data", {"format", "fmin", "fmax", "nchans"});
-    if (auto f = (*t)["format"].value<std::string>()) c.data.format = *f;
-    if (!c.data.format.empty() && c.data.format != "presto" &&
-        c.data.format != "sigproc" && c.data.format != "filterbank") {
-      Fail("data.format must be one of: presto, sigproc, filterbank");
+    if (const auto* node = t->get("format")) {
+      c.data.format = node->value_or(std::string());
+      if (c.data.format != "presto" && c.data.format != "sigproc" &&
+          c.data.format != "filterbank") {
+        Fail("data.format must be one of: presto, sigproc, filterbank");
+      }
     }
     c.data.fmin = OptDouble(*t, "fmin");
     c.data.fmax = OptDouble(*t, "fmax");

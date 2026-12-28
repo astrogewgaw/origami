@@ -141,7 +141,7 @@ std::vector<size_t> FindPeaksSingle(const std::vector<double>& f,
       logfc[i] = std::log(seg.fc[i]);
       sc[i] = q[1] + p.nstd * (q[2] - q[0]) / 1.349;
     }
-    poly = PolyFit(logfc, sc, static_cast<size_t>(p.polydeg));
+    poly = PolyFit(logfc, sc, p.polydeg);
   } else {
     poly = {p.smin};
   }
