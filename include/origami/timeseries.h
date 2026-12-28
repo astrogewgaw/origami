@@ -40,10 +40,11 @@ struct TimeSeries {
 
 // Subtracts a running median of 'width' seconds, computed with
 // FastRunningMedian() using at least 'minpts' points in the window (riptide's
-// TimeSeries.deredden()).
+// TimeSeries.deredden()). Throws if a sample is not finite.
 void Deredden(std::span<float> data, double tsamp, double width, size_t minpts);
 
 // Normalises to zero mean and unit variance, using double precision statistics.
+// Throws if a sample is not finite.
 void Normalise(std::span<float> data);
 
 }  // namespace origami

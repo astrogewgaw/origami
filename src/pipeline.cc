@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -70,7 +71,13 @@ void Pipeline::Search() {
   source_->ForEach(
       [&](size_t idx, std::span<float> data, double tsamp, int inner) {
         const double dm = source_->dms()[idx];
-        auto found = SearchTimeSeries(data, tsamp, dm, config_, inner);
+        std::vector<Peak> found;
+        try {
+          found = SearchTimeSeries(data, tsamp, dm, config_, inner);
+        } catch (const std::exception& err) {
+          throw std::runtime_error(
+              std::format("cannot search DM = {:.3f}: {}", dm, err.what()));
+        }
         spdlog::debug("Done searching DM = {:.3f}, peaks found: {}", dm,
                       found.size());
         std::scoped_lock lock(mtx);

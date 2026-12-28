@@ -29,6 +29,11 @@ size_t NumSamples(const priwo::sigproc::Header& hdr, const std::string& fname);
 Metadata GetMetadata(const priwo::sigproc::Header& hdr,
                      const std::string& fname);
 
+// Throws unless the file is a time series that LoadTimeSeries() can read, with
+// a whole number of samples.
+void CheckTimeSeries(const priwo::sigproc::Header& hdr,
+                     const std::string& fname);
+
 // Loads a SIGPROC dedispersed time series (.tim): 8-bit data, whose signedness
 // must be given by the 'signed' key, or 32-bit float data. Throws for
 // multi-channel data.

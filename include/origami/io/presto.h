@@ -16,6 +16,10 @@ namespace origami::presto {
 // Gamma, as riptide does.
 Metadata GetMetadata(const priwo::presto::Inf& inf, const std::string& fname);
 
+// Throws unless the .dat file next to the .inf file 'fname' has the size that
+// the latter gives.
+void CheckData(const priwo::presto::Inf& inf, const std::string& fname);
+
 // Loads the time series described by a .inf file from the .dat file next to it.
 // Logs a warning for X-ray and Gamma data, whose noise statistics are not
 // Gaussian.

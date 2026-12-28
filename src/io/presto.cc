@@ -54,6 +54,17 @@ Metadata GetMetadata(const priwo::presto::Inf& inf, const std::string& fname) {
   return md;
 }
 
+void CheckData(const priwo::presto::Inf& inf, const std::string& fname) {
+  const auto dat = std::filesystem::path(fname).replace_extension(".dat");
+  const auto size = std::filesystem::file_size(dat);
+  if (size != inf.nsamples * sizeof(float)) {
+    throw std::invalid_argument(dat.string() + " has " + std::to_string(size) +
+                                " bytes, but its .inf file says " +
+                                std::to_string(inf.nsamples) +
+                                " samples of 4 bytes");
+  }
+}
+
 TimeSeries Load(const std::string& inf_fname) {
   priwo::presto::Dat dat = priwo::presto::readdat(
       std::filesystem::path(inf_fname).replace_extension(".dat"));

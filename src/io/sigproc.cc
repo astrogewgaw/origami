@@ -125,9 +125,8 @@ Metadata GetMetadata(const Header& hdr, const std::string& fname) {
   return md;
 }
 
-TimeSeries LoadTimeSeries(const std::string& fname) {
+void CheckTimeSeries(const Header& hdr, const std::string& fname) {
   // These are riptide's rules; priwo itself reads all of these data
-  const Header hdr = priwo::sigproc::readhdr(fname);
   const size_t nchans = NumChannels(hdr, fname);
   if (nchans > 1) {
     throw std::invalid_argument(
@@ -146,7 +145,14 @@ TimeSeries LoadTimeSeries(const std::string& fname) {
         ": SIGPROC header says this is 8-bit data, but does not "
         "specify its signedness via the 'signed' key");
   }
+  if ((std::filesystem::file_size(fname) - hdr.size) % (nbits / 8) != 0) {
+    throw std::invalid_argument(fname + " ends in a partial sample");
+  }
+}
 
+TimeSeries LoadTimeSeries(const std::string& fname) {
+  const Header hdr = priwo::sigproc::readhdr(fname);
+  CheckTimeSeries(hdr, fname);
   TimeSeries ts;
   ts.data = priwo::sigproc::readtim<float>(fname).data;
   ts.tsamp = SamplingTime(hdr, fname);
@@ -216,9 +222,9 @@ void FilterbankReader::Read(size_t start, size_t nout, size_t tscrunch,
     throw std::out_of_range("requested samples exceed the length of " + fname_);
   }
 
-  // Read whole scrunched samples, in chunks of about 32 MiB of raw data
+  // Read whole scrunched samples, in chunks of about 128 MiB once unpacked
   const size_t chunk_out =
-      std::max<size_t>(1, (32u << 20) / (bytes_per_sample_ * tscrunch));
+      std::max<size_t>(1, (32u << 20) / (nchans_ * tscrunch));
   file_.clear();
   file_.seekg(
       static_cast<std::streamoff>(hdr_.size + start * bytes_per_sample_));

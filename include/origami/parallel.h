@@ -9,6 +9,7 @@
 #include <omp.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <exception>
 #include <mutex>
@@ -18,14 +19,16 @@ namespace origami {
 // Exceptions must not escape an OpenMP parallel region (that calls
 // std::terminate). Run the body of each iteration through Run(), and call
 // Rethrow() after the region: it rethrows the first exception thrown by any
-// iteration.
+// iteration. Bodies run after an exception are skipped.
 class ExceptionCollector {
  public:
   template <typename F>
   void Run(F&& body) noexcept {
+    if (failed_) return;
     try {
       body();
     } catch (...) {
+      failed_ = true;
       std::scoped_lock lock(mutex_);
       if (!first_) first_ = std::current_exception();
     }
@@ -36,13 +39,14 @@ class ExceptionCollector {
   }
 
  private:
+  std::atomic<bool> failed_ = false;
   std::mutex mutex_;
   std::exception_ptr first_;
 };
 
 // Calls body(i) for every i in [0, n), on up to num_threads threads, in no
-// particular order. Every iteration runs even if another one throws; the first
-// exception is then rethrown.
+// particular order. Once an iteration throws, those that have not started are
+// skipped, and the first exception is rethrown.
 template <typename Body>
 void ParallelFor(size_t n, int num_threads, const Body& body) {
   ExceptionCollector errors;

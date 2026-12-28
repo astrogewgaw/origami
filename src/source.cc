@@ -121,6 +121,15 @@ class FilesSource : public Source {
     dms_ = SelectDms(all_dms, dm_start, dm_end, fmin_, fmax_, nchans_,
                      config.MinPulseWidth());
     spdlog::info("Selected {} DM trials for processing", dms_.size());
+    // Find unreadable files now, rather than hours into the search
+    for (const double dm : dms_) {
+      const std::string& f = metas_[by_dm_.at(dm)].fname;
+      if (is_presto_) {
+        presto::CheckData(priwo::presto::readinf(f), f);
+      } else {
+        sigproc::CheckTimeSeries(priwo::sigproc::readhdr(f), f);
+      }
+    }
   }
 
   const std::vector<double>& dms() const override { return dms_; }
