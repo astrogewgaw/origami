@@ -8,9 +8,7 @@ project(
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(ConfigSafeGuards)
-include(Colors)
 include(Misc)
-include(LTO)
 include(CPM)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
@@ -51,10 +49,12 @@ CPMAddPackage(
   GIT_TAG d63c6e368d03752abcd2e0c234da654ac886eed1
   OPTIONS "PRIWO_BUILD_TESTS OFF"
 )
+# The release archive: even a shallow clone of the repository takes over 260 MB
 CPMAddPackage(
   NAME nlohmann_json
-  GITHUB_REPOSITORY nlohmann/json
   VERSION 3.12.0
+  URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
   OPTIONS "JSON_BuildTests OFF" "JSON_Install OFF"
 )
 CPMAddPackage(
@@ -116,9 +116,11 @@ target_link_libraries(origami PRIVATE liborigami)
 target_include_directories(origami PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(origami PRIVATE -Wall -Wextra)
 
-find_lto(CXX)
-target_enable_lto(liborigami optimized)
-target_enable_lto(origami optimized)
+if(ENABLE_LTO)
+  include(CheckIPOSupported)
+  check_ipo_supported(LANGUAGES CXX)
+  set_target_properties(liborigami origami PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
+endif()
 
 install(TARGETS origami RUNTIME DESTINATION bin)
 

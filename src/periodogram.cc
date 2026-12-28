@@ -112,13 +112,6 @@ Workspace& ThreadWorkspace() {
 }
 }  // namespace
 
-size_t PeriodogramLength(size_t size, double tsamp,
-                         const SearchParams& params) {
-  size_t length = 0;
-  PlanSearch(size, tsamp, params, length);
-  return length;
-}
-
 Periodogram ComputePeriodogram(std::span<const float> data, double tsamp,
                                const SearchParams& params, int nthreads) {
   const size_t size = data.size();

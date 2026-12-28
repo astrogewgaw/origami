@@ -36,10 +36,6 @@ struct Periodogram {
   }
 };
 
-// Total number of trial periods of the periodogram. Throws on invalid
-// arguments.
-size_t PeriodogramLength(size_t size, double tsamp, const SearchParams& params);
-
 // FFA periodogram of a time series normalised to zero mean and unit variance.
 // This is riptide's periodogram() with identical outputs. With nthreads > 1,
 // the trial numbers of phase bins within each downsampling level are processed
