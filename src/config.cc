@@ -75,6 +75,13 @@ void Get(const toml::table& t, const std::string& key, size_t& out) {
   if (auto v = OptSize(t, key)) out = *v;
 }
 
+void Get(const toml::table& t, const std::string& key, bool& out) {
+  const auto* node = t.get(key);
+  if (!node) return;
+  if (!node->is_boolean()) Fail(std::format("'{}' must be a boolean", key));
+  out = node->as_boolean()->get();
+}
+
 double RequireDouble(const toml::table& t, const std::string& key,
                      const std::string& where) {
   const auto v = OptDouble(t, key);
@@ -280,8 +287,9 @@ Config LoadConfig(const std::string& fname) {
   }
   if (const auto* t = Subtable(root, "harmonic_flagging", false, "")) {
     CheckKeys(*t, "harmonic_flagging",
-              {"denom_max", "phase_distance_max", "dm_distance_max",
+              {"enable", "denom_max", "phase_distance_max", "dm_distance_max",
                "snr_distance_max"});
+    Get(*t, "enable", c.harmonic_flagging.enable);
     size_t denom = c.harmonic_flagging.denom_max;
     Get(*t, "denom_max", denom);
     c.harmonic_flagging.denom_max = static_cast<int64_t>(denom);
@@ -294,11 +302,7 @@ Config LoadConfig(const std::string& fname) {
               {"dm_min", "snr_min", "remove_harmonics", "max_number"});
     c.candidate_filters.dm_min = OptDouble(*t, "dm_min");
     c.candidate_filters.snr_min = OptDouble(*t, "snr_min");
-    if (const auto* node = t->get("remove_harmonics")) {
-      const auto v = node->value<bool>();
-      if (!v) Fail("remove_harmonics must be a boolean");
-      c.candidate_filters.remove_harmonics = *v;
-    }
+    Get(*t, "remove_harmonics", c.candidate_filters.remove_harmonics);
     c.candidate_filters.max_number = OptSize(*t, "max_number");
   }
   return c;

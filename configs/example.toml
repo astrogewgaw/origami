@@ -45,6 +45,7 @@ candidates = { bins = 1024, subints = 32 }
 radius = 0.2             # in units of 1 / tobs
 
 [harmonic_flagging]
+enable = true            # false: only rank the clusters; remove_harmonics then has no effect
 denom_max = 100
 phase_distance_max = 1.0
 dm_distance_max = 3.0

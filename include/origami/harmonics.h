@@ -28,6 +28,7 @@ struct Fraction {
 Fraction LimitDenominator(double x, int64_t max_den);
 
 struct HarmonicParams {
+  bool enable = true;  // if not, clusters are only ranked
   int64_t denom_max = 100;
   double phase_distance_max = 1.0;
   double dm_distance_max = 3.0;

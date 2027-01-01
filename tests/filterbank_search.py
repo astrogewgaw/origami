@@ -86,9 +86,9 @@ def main():
         if not ok:
             errors.append(message)
 
-    def search(outdir, files, dm_max=200.0, memory=1.0, **kwargs):
+    def search(outdir, files, dm_max=200.0, memory=1.0, extra="", **kwargs):
         with open("config.toml", "w") as f:
-            f.write(CONFIG.format(dm_max=dm_max, memory=memory))
+            f.write(extra + CONFIG.format(dm_max=dm_max, memory=memory))
         r = subprocess.run([args.origami, "search", "-c", "config.toml", "-j", "2", "-o", outdir]
                            + files, capture_output=True, text=True, **kwargs)
         return r.returncode, r.stderr
@@ -115,6 +115,17 @@ def main():
             snr, expected = profile_snr(cand), cand["params"]["snr"]
             check(abs(snr - expected) < 0.25 * expected,
                   f"{fname}: folded S/N {snr:.1f}, found with {expected:.1f}")
+
+    # Without harmonic flagging, clusters are still ranked
+    code, log = search("unflagged", ["psr.fil"], extra="harmonic_flagging = { enable = false }\n")
+    check(code == 0, f"search without harmonic flagging failed: {log}")
+    for name, flagged in (("one", True), ("unflagged", False)):
+        with open(f"{name}/clusters.csv") as f:
+            rows = list(csv.DictReader(f))
+        check(any(row["rank"] != row["fundamental_rank"] for row in rows) == flagged,
+              f"{name}: harmonics flagged: {not flagged}")
+        check(sorted(int(row["rank"]) for row in rows) == list(range(len(rows))),
+              f"{name}: clusters are not ranked")
 
     # dmt does not accept a grid with no other DM than zero
     code, log = search("zero", ["psr.fil"], dm_max=0.0)

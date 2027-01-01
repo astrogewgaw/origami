@@ -130,6 +130,7 @@ void FlagHarmonics(std::vector<PeakCluster>& clusters, double tobs, double fmin,
   for (size_t rank = 0; rank < order.size(); ++rank) {
     clusters[order[rank]].rank = rank;
   }
+  if (!params.enable) return;
 
   for (size_t i = 0; i < order.size(); ++i) {
     if (clusters[order[i]].is_harmonic()) continue;

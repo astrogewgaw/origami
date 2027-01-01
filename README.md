@@ -87,6 +87,8 @@ A few things to keep in mind:
   before the search starts. NaN or infinite samples are errors too.
 - `peaks.csv` is written as soon as the search is done, so that it survives a
   failure in the later steps.
+- Set `enable = false` in `[harmonic_flagging]` to skip it, if you have very many
+  clusters.
 - `*.tim` files do not have the band in them, so give `fmin`, `fmax` and `nchans`
   in the `[data]` section of the configuration.
 - Filterbank data is first time-scrunched to the resolution the search ranges
