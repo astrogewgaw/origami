@@ -90,7 +90,7 @@ def gen_search():
         dict(period_min=30.0, period_max=60.0, bins_min=960, bins_max=1040),
     ]
     for i, rng in enumerate(ranges):
-        _, pgram = ffa_search(ts, deredden=False, already_normalised=True, **rng)
+        _, pgram = ffa_search(ts, deredden=False, already_normalised=True, half_precision=False, **rng)
         save(f"pgram_{i}_widths", pgram.widths.astype(np.uint64))
         save(f"pgram_{i}_periods", pgram.periods)
         save(f"pgram_{i}_foldbins", pgram.foldbins.astype(np.uint32))

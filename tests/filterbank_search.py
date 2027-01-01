@@ -173,7 +173,9 @@ def main():
 
     # Values of the wrong type are errors, not ignored or rounded
     for good, bad, message in (("[dmselect]", "data = { format = 5 }\n[dmselect]", "data.format"),
-                               ("smin = 7.0", "smin = 7.0, polydeg = 2.5", "polydeg")):
+                               ("smin = 7.0", "smin = 7.0, polydeg = 2.5", "polydeg"),
+                               ("bins_max = 260", "bins_max = 260, half_precision = 1",
+                                "half_precision")):
         with open("bad.toml", "w") as f:
             f.write(config.replace(good, bad))
         r = subprocess.run([args.origami, "search", "-c", "bad.toml", "-o", "bad", "psr.fil"],

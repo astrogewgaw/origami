@@ -30,9 +30,6 @@ struct BlockTemplate {
   }
 };
 
-using Block = BlockTemplate<float>;
-using ConstBlock = BlockTemplate<const float>;
-
 }  // namespace origami
 
 #endif  // ORIGAMI_BLOCKS_H_

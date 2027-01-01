@@ -116,6 +116,12 @@ TEST_CASE("Dereddening, periodogram, peaks and folding match riptide",
       sp.bins_min = ranges[i]["bins_min"];
       sp.bins_max = ranges[i]["bins_max"];
       const std::string tag = "pgram_" + std::to_string(i);
+      // Half precision against riptide's single-precision S/N, with riptide's
+      // own tolerance
+      const auto half = origami::ComputePeriodogram(data, tsamp, sp);
+      RequireClose(half.snrs, LoadRef(tag + "_snrs").data, 1e-3, 0.03);
+
+      sp.half_precision = false;
       for (const int nthreads : {1, 4}) {
         origami::Periodogram pg =
             origami::ComputePeriodogram(data, tsamp, sp, nthreads);

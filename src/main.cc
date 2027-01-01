@@ -107,6 +107,8 @@ int main(int argc, char* argv[]) {
       ->capture_default_str();
   pgram->add_option("--wtsp", sp.wtsp, "Width trial spacing factor")
       ->capture_default_str();
+  pgram->add_flag("--half-precision,!--no-half-precision", sp.half_precision,
+                  "Compute in half precision, which is faster (default)");
   pgram->add_flag("--deredden", dered,
                   "Subtract a running median before normalising");
   pgram->add_option("--rmed-width", dcfg.rmed_width, "Running median width (s)")

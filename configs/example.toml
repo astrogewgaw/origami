@@ -23,6 +23,8 @@ max_memory_gb = 8.0      # memory budget: DM trials are dedispersed in batches t
 rmed_width = 5.0         # running median window, seconds
 rmed_minpts = 101
 
+# ffa_search also takes half_precision (default: true). It is faster, for S/N errors of about 0.02;
+# false computes in single precision.
 [[ranges]]
 name = "short"
 ffa_search = { period_min = 0.20, period_max = 0.50, bins_min = 240, bins_max = 260, wtsp = 1.5, ducy_max = 0.2 }

@@ -19,6 +19,9 @@ struct SearchParams {
   size_t bins_max = 260;
   double ducy_max = 0.20;
   double wtsp = 1.5;
+  // Store the downsampled data and FFA transforms in half precision: faster,
+  // for S/N errors of about 0.02. Ignored on CPUs that are slow at it.
+  bool half_precision = true;
 };
 
 // Raw output of the FFA search of one time series.

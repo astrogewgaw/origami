@@ -87,6 +87,12 @@ A few things to keep in mind:
   before the search starts. NaN or infinite samples are errors too.
 - `peaks.csv` is written as soon as the search is done, so that it survives a
   failure in the later steps.
+- Periodograms are computed in half precision, as in `riptide`. It is faster,
+  above all with many threads, for S/N errors of about 0.02 (bright signals lose
+  about 0.2% of theirs). Set `half_precision = false` in `ffa_search`, or give
+  `origami periodogram` the option `--no-half-precision`, for single precision.
+  This is always used on CPUs without the F16C instructions, and if
+  `ORIGAMI_NATIVE` is off.
 - Set `enable = false` in `[harmonic_flagging]` to skip it, if you have very many
   clusters.
 - `*.tim` files do not have the band in them, so give `fmin`, `fmax` and `nchans`
@@ -142,7 +148,7 @@ these in a [**`micromamba`**][micromamba] environment named `origami`:
 # Run the tests.
 micromamba run -n origami ctest --test-dir build
 
-# Regenerate the reference outputs (needs riptide 0.3.3).
+# Regenerate the reference outputs (needs riptide 0.4.0).
 micromamba run -n origami python tests/reference/gen_reference.py
 
 # Benchmark against riptide, and write the results to bench/results.md.

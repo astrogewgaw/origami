@@ -14,16 +14,12 @@
 
 namespace origami {
 
-// Number of floats of scratch space that SnRatioBlock() needs for profiles of n
-// bins.
-size_t SnRatioScratchSize(size_t n, std::span<const size_t> widths);
-
 // S/N of every profile (row) of a block for each boxcar width, maximised over
-// phase. 'noise' describes the noise in the profiles' bins. snrs must hold
-// rows * widths.size() floats, and scratch SnRatioScratchSize() floats.
-void SnRatioBlock(float* ORIGAMI_RESTRICT snrs, ConstBlock block,
-                  std::span<const size_t> widths, NoiseMoments noise,
-                  float* ORIGAMI_RESTRICT scratch);
+// phase, for T = float or Half. 'noise' describes the noise in the profiles'
+// bins. snrs must hold rows * widths.size() floats.
+template <typename T>
+void SnRatioBlock(float* ORIGAMI_RESTRICT snrs, BlockTemplate<const T> block,
+                  std::span<const size_t> widths, NoiseMoments noise);
 
 // Boxcar width trials: 1, then w -> max(w + 1, floor(wtsp * w)), up to max(1,
 // floor(ducy_max * nbins)). This is riptide's generate_width_trials().

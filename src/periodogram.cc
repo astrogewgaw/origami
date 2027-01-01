@@ -16,7 +16,9 @@
 #include "origami/blocks.h"
 #include "origami/downsample.h"
 #include "origami/ffa.h"
+#include "origami/kernels.h"
 #include "origami/parallel.h"
+#include "origami/port.h"
 #include "origami/snratio.h"
 
 namespace origami {
@@ -94,22 +96,47 @@ std::vector<Level> PlanSearch(size_t size, double tsamp, const SearchParams& p,
   return levels;
 }
 
-// Per-thread buffers, grown as needed and reused across calls.
-struct Workspace {
-  std::vector<float> ffabuf, ffaout, scratch;
-  void Reserve(size_t n, size_t nscratch) {
-    if (ffabuf.size() < n) {
-      ffabuf.resize(n);
-      ffaout.resize(n);
-    }
-    if (scratch.size() < nscratch) scratch.resize(nscratch);
-  }
-};
+// Standard deviation of the noise in half-precision data, as in riptide: small
+// enough for very bright signals not to saturate, and large enough to keep
+// almost all samples clear of the subnormal numbers, which are less precise.
+constexpr double kHalfNoise = 1.0 / 32.0;
 
-// The calling thread's buffers.
-Workspace& ThreadWorkspace() {
-  thread_local Workspace workspace;
+// The calling thread's buffers, grown as needed and reused across calls.
+template <typename T>
+struct Workspace {
+  std::vector<T> ffabuf, ffaout;
+};
+template <typename T>
+Workspace<T>& ThreadWorkspace(size_t n) {
+  thread_local Workspace<T> workspace;
+  if (workspace.ffabuf.size() < n) {
+    workspace.ffabuf.resize(n);
+    workspace.ffaout.resize(n);
+  }
   return workspace;
+}
+
+// Performs the FFA transforms of one level on its downsampled data.
+template <typename T>
+void SearchLevel(const Level& lvl, const T* input, NoiseMoments moments,
+                 int nthreads, Periodogram& pg) {
+  const size_t nw = pg.widths.size();
+  ParallelFor(lvl.trials.size(), nthreads, [&](size_t it) {
+    const Trial& tr = lvl.trials[it];
+    Workspace<T>& ws = ThreadWorkspace<T>(tr.rows * tr.bins);
+    FfaTransform(input, tr.rows, tr.bins, ws.ffabuf.data(), ws.ffaout.data());
+    SnRatioBlock(
+        pg.snrs.data() + tr.offset * nw,
+        BlockTemplate<const T>(ws.ffaout.data(), tr.rows_eval, tr.bins),
+        pg.widths, {tr.rows * moments.var, tr.rows * moments.cov1});
+    for (size_t s = 0; s < tr.rows_eval; ++s) {
+      pg.periods[tr.offset + s] =
+          tr.rows == 1
+              ? lvl.tau * tr.bins
+              : lvl.tau * tr.bins * tr.bins / (tr.bins - s / (tr.rows - 1.0));
+      pg.foldbins[tr.offset + s] = static_cast<uint32_t>(tr.bins);
+    }
+  });
 }
 }  // namespace
 
@@ -125,10 +152,9 @@ Periodogram ComputePeriodogram(std::span<const float> data, double tsamp,
   pg.foldbins.resize(length);
   pg.snrs.resize(length * pg.widths.size());
   pg.tobs = size * tsamp;
-  const size_t nw = pg.widths.size();
-  const std::span<const size_t> widths(pg.widths);
 
   std::vector<float> dsbuf;
+  std::vector<Half> halfbuf;
   for (const Level& lvl : levels) {
     // Downsample() requires f > 1, but searching at the original resolution is
     // allowed
@@ -140,24 +166,16 @@ Periodogram ComputePeriodogram(std::span<const float> data, double tsamp,
     }
     const NoiseMoments moments = DownsampledNoiseMoments(size, lvl.f);
 
-    ParallelFor(lvl.trials.size(), nthreads, [&](size_t it) {
-      const Trial& tr = lvl.trials[it];
-      Workspace& ws = ThreadWorkspace();
-      ws.Reserve(tr.rows * tr.bins, SnRatioScratchSize(tr.bins, widths));
-
-      const NoiseMoments noise{tr.rows * moments.var, tr.rows * moments.cov1};
-      FfaTransform(input, tr.rows, tr.bins, ws.ffabuf.data(), ws.ffaout.data());
-      SnRatioBlock(pg.snrs.data() + tr.offset * nw,
-                   ConstBlock(ws.ffaout.data(), tr.rows_eval, tr.bins), widths,
-                   noise, ws.scratch.data());
-      for (size_t s = 0; s < tr.rows_eval; ++s) {
-        pg.periods[tr.offset + s] =
-            tr.rows == 1
-                ? lvl.tau * tr.bins
-                : lvl.tau * tr.bins * tr.bins / (tr.bins - s / (tr.rows - 1.0));
-        pg.foldbins[tr.offset + s] = static_cast<uint32_t>(tr.bins);
-      }
-    });
+    if (params.half_precision && kHasFastHalf) {
+      halfbuf.resize(lvl.n);
+      const double scale = kHalfNoise / std::sqrt(moments.var);
+      ScaleToHalf(input, lvl.n, static_cast<float>(scale), halfbuf.data());
+      SearchLevel(lvl, halfbuf.data(),
+                  {scale * scale * moments.var, scale * scale * moments.cov1},
+                  nthreads, pg);
+    } else {
+      SearchLevel(lvl, input, moments, nthreads, pg);
+    }
   }
   return pg;
 }

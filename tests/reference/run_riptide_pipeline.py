@@ -15,6 +15,8 @@ import tempfile
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 
+import yaml  # noqa: E402
+
 from presto_generation import generate_fakepsr  # noqa: E402
 from riptide.pipeline.pipeline import get_parser, run_program  # noqa: E402
 
@@ -29,7 +31,14 @@ def main():
         os.makedirs(outref, exist_ok=True)
         with tempfile.TemporaryDirectory() as tmp:
             generate_fakepsr(tmp)
-            conf = os.path.join(RIPTIDE_CONFIGS, f"pipeline_config_{cfg}.yml")
+            # Single precision, for a strict comparison: parity_test.cc tests half precision
+            with open(os.path.join(RIPTIDE_CONFIGS, f"pipeline_config_{cfg}.yml")) as f:
+                config = yaml.safe_load(f)
+            for rng in config["ranges"]:
+                rng["ffa_search"]["half_precision"] = False
+            conf = os.path.join(tmp, "config.yml")
+            with open(conf, "w") as f:
+                yaml.safe_dump(config, f)
             files = sorted(glob.glob(f"{tmp}/*.inf"))
             args = get_parser().parse_args(["--config", conf, "--outdir", tmp, "--log-level",
                                             "WARNING"] + files)

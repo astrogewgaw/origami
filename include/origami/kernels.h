@@ -10,24 +10,19 @@
 
 namespace origami {
 
-// z = x + y
-void Add(const float* ORIGAMI_RESTRICT x, const float* ORIGAMI_RESTRICT y,
-         size_t n, float* ORIGAMI_RESTRICT z);
+// z = x + y, for T = float or Half. Half sums saturate instead of overflowing.
+template <typename T>
+void Add(const T* ORIGAMI_RESTRICT x, const T* ORIGAMI_RESTRICT y, size_t n,
+         T* ORIGAMI_RESTRICT z);
 
 // z = x + roll(y, -shift), i.e. z[i] = x[i] + y[(i + shift) % n].
-void FusedRollbackAdd(const float* ORIGAMI_RESTRICT x,
-                      const float* ORIGAMI_RESTRICT y, size_t n, size_t shift,
-                      float* ORIGAMI_RESTRICT z);
+template <typename T>
+void FusedRollbackAdd(const T* ORIGAMI_RESTRICT x, const T* ORIGAMI_RESTRICT y,
+                      size_t n, size_t shift, T* ORIGAMI_RESTRICT z);
 
-// max_i (x[i] - y[i])
-float DiffMax(const float* ORIGAMI_RESTRICT x, const float* ORIGAMI_RESTRICT y,
-              size_t n);
-
-// Prefix sum of x over size + margin elements, as if x repeated circularly
-// beyond its size. margin must be at most size, and out must have capacity for
-// size + margin elements. A double accumulator is used, as in riptide.
-void CircularPrefixSum(const float* ORIGAMI_RESTRICT x, size_t size,
-                       size_t margin, float* ORIGAMI_RESTRICT out);
+// out = scale * x in half precision, saturating instead of overflowing.
+void ScaleToHalf(const float* ORIGAMI_RESTRICT x, size_t n, float scale,
+                 Half* ORIGAMI_RESTRICT out);
 
 }  // namespace origami
 

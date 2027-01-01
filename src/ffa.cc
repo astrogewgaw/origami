@@ -3,15 +3,19 @@
 
 #include "origami/ffa.h"
 
-#include <cstring>
+#include <algorithm>
+#include <cstddef>
 
 #include "origami/blocks.h"
 #include "origami/kernels.h"
+#include "origami/port.h"
 
 namespace origami {
 
 namespace {
-void Merge(ConstBlock thead, ConstBlock ttail, Block out) {
+template <typename T>
+void Merge(BlockTemplate<const T> thead, BlockTemplate<const T> ttail,
+           BlockTemplate<T> out) {
   const size_t m = out.rows;
   const size_t p = out.cols;
   const float kh = (thead.rows - 1.0f) / (m - 1.0f);
@@ -28,7 +32,9 @@ void Merge(ConstBlock thead, ConstBlock ttail, Block out) {
 }
 }  // namespace
 
-void FfaTransform(ConstBlock input, Block temp, Block out) {
+template <typename T>
+void FfaTransform(BlockTemplate<const T> input, BlockTemplate<T> temp,
+                  BlockTemplate<T> out) {
   const size_t m = input.rows;
   const size_t p = input.cols;
   if (m == 2) {
@@ -37,7 +43,7 @@ void FfaTransform(ConstBlock input, Block temp, Block out) {
     return;
   }
   if (m == 1) {
-    std::memcpy(out.data, input.data, p * sizeof(float));
+    std::copy_n(input.data, p, out.data);
     return;
   }
   // The halves are transformed into temp, using the matching halves of out as
@@ -47,10 +53,14 @@ void FfaTransform(ConstBlock input, Block temp, Block out) {
   Merge(temp.Head().AsConst(), temp.Tail().AsConst(), out);
 }
 
-void FfaTransform(const float* input, size_t rows, size_t cols, float* temp,
-                  float* out) {
-  FfaTransform(ConstBlock(input, rows, cols), Block(temp, rows, cols),
-               Block(out, rows, cols));
+template <typename T>
+void FfaTransform(const T* input, size_t rows, size_t cols, T* temp, T* out) {
+  FfaTransform(BlockTemplate<const T>(input, rows, cols),
+               BlockTemplate<T>(temp, rows, cols),
+               BlockTemplate<T>(out, rows, cols));
 }
+
+template void FfaTransform(const float*, size_t, size_t, float*, float*);
+template void FfaTransform(const Half*, size_t, size_t, Half*, Half*);
 
 }  // namespace origami
